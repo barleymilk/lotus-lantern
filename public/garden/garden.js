@@ -121,14 +121,14 @@ function zoom(value){
   view.enlarge(value)
   $('#enlarge').textContent=value?'글귀 축소':'글귀 확대'
 }
-function pick(id,onlyMine=false){
+function pick(id,onlyMine=false,direction=0){
   const index=rows.findIndex(e=>e.id===id)
   const row=rows[index]
   if(row && Math.floor(index/pageSize)!==page)goTo(Math.floor(index/pageSize))
   selected=row?.id??0
   mineOnly=onlyMine&&mine.has(selected)
   const message=row?note(row):''
-  view.select(selected,message)
+  view.select(selected,message,direction)
   zoom(false)
   document.body.classList.toggle('reading',!!row)
   updateControls()
@@ -138,7 +138,7 @@ function move(dir){
   const group=mineOnly?myRows():rows
   if(!group.length)return
   const i=selected?group.findIndex(r=>r.id===selected)+dir:page*pageSize
-  pick(group[(i+group.length)%group.length].id,mineOnly)
+  pick(group[(i+group.length)%group.length].id,mineOnly,selected?dir:0)
 }
 function choose(i){
   color=i
@@ -213,7 +213,7 @@ function identityChanged(){
   privateNotes.clear();mine.clear()
   if($('#collection').open)$('#collection').close()
   if(selected&&selected!==pendingId)pick(selected)
-  for(const sheet of document.querySelectorAll('#scheduleSheet[open],#shareSheet[open],#starSheet[open]'))sheet.close()
+  for(const sheet of document.querySelectorAll('#scheduleSheet[open],#dateSheet[open],#shareSheet[open],#starSheet[open]'))sheet.close()
   showDue()
   updateControls();changed()
 }
@@ -515,7 +515,8 @@ function renderActions(row){
   $('#lightCount').setAttribute('aria-label',(done?'이뤄진 소원, ':'')+'보탠 빛 '+(row.lights||0)+'개')
   $('#makeStar').hidden=!own||done
   $('#makeStar').disabled=busy
-  $('#schedule').hidden=!own||!readSetting(row.id,'date')
+  $('#schedule').hidden=!own
+  $('#schedule').textContent=own&&readSetting(row.id,'date')?'예약 확인':'날짜 지정'
   $('#shareWish').hidden=!canShare(row)
   $('#manage').hidden=row.id===pendingId
   $('#manage').textContent=own?'삭제':'신고'
@@ -628,12 +629,18 @@ function setupDates(){
     $('#dateHint').textContent='미리보기에서 정한 날짜는 이 탭에서만 유지돼요.'
     $('#exportDate').hidden=true
   }
-  $('#chooseDate').onclick=()=>{
+  // A null target edits the draft. Existing lanterns save independently by id.
+  let target=null
+  function openPicker(date,id=null){
+    target=id
     input.min=futureDate(0,1)
-    input.value=draftDate||futureDate(1,0)
-    $('#clearDate').hidden=!draftDate
+    input.value=date||futureDate(1,0)
+    $('#clearDate').hidden=id!==null||!date
+    $('#saveDate').textContent=id===null?'선택 완료':date?'변경 저장':'예약하기'
+    $('#saveDateError').textContent=''
     sheet.showModal()
   }
+  $('#chooseDate').onclick=()=>openPicker(draftDate)
   for(const button of sheet.querySelectorAll('[data-days],[data-months]')){
     button.onclick=()=>{input.value=futureDate(Number(button.dataset.months||0),Number(button.dataset.days||0))}
   }
@@ -641,16 +648,31 @@ function setupDates(){
   $('#saveDate').onclick=()=>{
     input.min=futureDate(0,1)
     if(!input.reportValidity())return
-    setDraftDate(input.value)
+    if(target===null){
+      setDraftDate(input.value)
+    }else{
+      if(target!==selected||!mine.has(target)||target===pendingId)return sheet.close()
+      if(!writeSetting(target,'date',input.value)){
+        $('#saveDateError').textContent='다시 볼 날짜를 저장하지 못했어요.'
+        return
+      }
+      showDue();updateControls()
+      notice(input.value+'에 다시 만나요.')
+    }
     sheet.close()
   }
   const savedDate=()=>mine.has(selected)&&readSetting(selected,'date')
   $('#schedule').onclick=()=>{
+    if(!mine.has(selected)||selected===pendingId)return
     const date=savedDate()
-    if(!date)return
+    if(!date)return openPicker('',selected)
     $('#scheduledDate').textContent=date+'에 다시 만나요.'
     $('#dateError').textContent=''
     schedule.showModal()
+  }
+  $('#changeDate').onclick=()=>{
+    schedule.close()
+    if(mine.has(selected))openPicker(savedDate(),selected)
   }
   $('#cancelDate').onclick=()=>{
     if(!savedDate())return
@@ -674,15 +696,23 @@ function setupDates(){
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)showDue()})
 }
 
-let music,bell,soundOn=false
+let music,bell,soundOn=true
 function chime(rate=1){
-  if(!soundOn||document.hidden)return
+  if(!soundOn||document.hidden||!bell)return
   bell.currentTime=0
   bell.playbackRate=rate
   bell.play().catch(()=>{})
 }
 function setupSound(){
   const button=$('#sound')
+  function playMusic(){
+    if(!soundOn||document.hidden||!music?.paused)return
+    music.play().catch(e=>{
+      // Autoplay may need a user gesture. Keep the preference enabled until then.
+      if(!soundOn||e.name==='NotAllowedError'||e.name==='AbortError')return
+      setSound(false);notice('소리를 재생할 수 없어요.')
+    })
+  }
   function setSound(on){
     soundOn=on
     button.setAttribute('aria-pressed',String(on))
@@ -693,13 +723,19 @@ function setupSound(){
       music.loop=true;music.volume=.32
       bell=new Audio('/garden/chime.mp3');bell.volume=.48
     }
-    music.play().catch(e=>{
-      if(e.name==='AbortError')return
-      setSound(false);notice('소리를 재생할 수 없어요.')
-    })
+    playMusic()
   }
-  button.onclick=()=>{setSound(!soundOn);chime()}
+  button.onclick=()=>{
+    setSound(!soundOn)
+    writeSetting(0,'sound',soundOn?'on':'off')
+    chime()
+  }
+  function resume(event){
+    if(!button.contains(event.target))playMusic()
+  }
+  for(const type of ['pointerup','click','keydown'])document.addEventListener(type,resume,true)
   document.addEventListener('visibilitychange',()=>setSound(soundOn))
+  setSound(readSetting(0,'sound')!=='off')
 }
 function saveDemo(exclude){
   const saved=myRows().filter(r=>r.id!==exclude).map(({id,color,nickname,created_at,wish})=>({id,color,nickname,created_at,wish:wish||''}))
