@@ -96,6 +96,7 @@ function notice(s,delay=3500){
   $('#notice').textContent=s;$('#notice').hidden=false
   if(delay)timer=setTimeout(()=>$('#notice').hidden=true,delay)
 }
+const pendingId=-1000
 const pageSize=64
 let page=0, enlarged=false
 const lastPage=()=>Math.max(0,Math.ceil(rows.length/pageSize)-1)
@@ -198,7 +199,7 @@ function identityChanged(){
   identity++;ownerCursor=0
   privateNotes.clear();mine.clear()
   if($('#collection').open)$('#collection').close()
-  if(selected)pick()
+  if(selected&&selected!==pendingId)pick()
   updateControls();changed()
 }
 async function loadOwn(){
@@ -235,20 +236,31 @@ async function startShared(){
     setTimeout(startShared,5000)
   }
 }
-let queue=Promise.resolve(),initialized=false
+let queue=Promise.resolve(),initialized=false,readCursor=0
 function sync(){
   // Serialize reads so a POST racing a background refresh cannot skip a row.
   queue=queue.catch(()=>{}).then(async()=>{
     let batch
     do{
-      const after=Math.max(0,rows.at(-1)?.id??0)
+      if(posting)return
+      const after=readCursor
       const response=await fetch('/api/lanterns?after='+after,{cache:'no-store',signal:AbortSignal.timeout(18000)})
       if(!response.ok)throw Error('read')
       batch=await response.json()
       if(!Array.isArray(batch))throw Error('data')
+      // A local launch stays in the scene until its POST resolves.
+      if(posting)return
       if(batch.length){
         const following=!selected && page===lastPage()
-        rows.push(...batch)
+        readCursor=batch.at(-1).id
+        const existing=new Map(rows.map(row=>[row.id,row]))
+        for(const row of batch){
+          const previous=existing.get(row.id)
+          if(previous)Object.assign(previous,row)
+          else rows.push(row)
+        }
+        rows.sort((a,b)=>a.id<0&&b.id<0?b.id-a.id:a.id-b.id)
+        if(selected)page=Math.floor(rows.findIndex(row=>row.id===selected)/pageSize)
         if(following)page=lastPage()
         refresh(initialized)
       }
@@ -284,30 +296,49 @@ async function submit(event){
     oldPayload=payload
   }
   posting=true;$('#form').inert=true;$('#post').disabled=true;$('#warning').textContent=''
+  const entry={...JSON.parse(payload),id:demo?rows.length+1:pendingId,created_at:new Date().toISOString()}
+  const originalPage=page
+  $('#write').disabled=true
+  const saving=setTimeout(()=>notice('연등을 저장하고 있어요…',0),1200)
   try{
-    let entry
-    if(demo){
-      entry={...JSON.parse(payload),id:rows.length+1,created_at:new Date().toISOString()}
-      rows.push(entry);refresh(true)
-    }else{
+    $('#compose').close()
+    rows.push(entry)
+    page=lastPage()
+    refresh()
+    pick(entry.id)
+    view.ignite()
+    if(!demo){
       const headers={'Content-Type':'application/json'}
       if(cloud)headers.Authorization=await cloud.authorization()
       const response=await fetch('/api/lanterns',{method:'POST',headers,body:JSON.stringify({...JSON.parse(payload),token}),signal:AbortSignal.timeout(18000)})
       if(!response.ok)throw Error(response.status===429?'rate':response.status===401?'auth':'post')
-      entry=await response.json()
+      const savedEntry=await response.json()
+      if(!Number.isSafeInteger(savedEntry.id)||savedEntry.id<=0)throw Error('post')
+      if(selected===entry.id)selected=savedEntry.id
+      Object.assign(entry,savedEntry)
     }
-    const saved=cloud?true:remember(entry)
-    if(!demo)await sync()
-    if(cloud&&!mine.has(entry.id))throw Error('auth')
+    const saved=remember(entry)
     token=null
-    $('#compose').close();$('#wish').value=''
-    refresh();pick(entry.id,true);view.ignite()
+    $('#wish').value=''
+    if(selected===entry.id)mineOnly=true
+    refresh()
     notice(saved?'하늘에 연등을 띄웠어요.':'연등을 띄웠지만 이 브라우저에 목록을 저장하지 못했어요.',saved?1700:4000)
   }catch(error){
+    rows=rows.filter(row=>row!==entry)
+    pick()
+    goTo(originalPage)
+    $('#notice').hidden=true
+    if($('#collection').open)$('#collection').close()
+    openForm()
     $('#warning').textContent=error.message==='rate'?'잠시 기다린 뒤 다시 띄워 주세요.':
       error.message==='auth'?'익명 로그인에 실패했어요. 브라우저의 사이트 데이터 설정을 확인해 주세요.':
       '저장을 확인할 수 없어요. 연결 후 다시 눌러 주세요.'
-  }finally{posting=false;$('#form').inert=false;$('#post').disabled=false}
+  }finally{
+    clearTimeout(saving)
+    posting=false
+    $('#form').inert=false;$('#post').disabled=false;$('#write').disabled=false
+    if(!demo)changed()
+  }
 }
 let preview=null,paused=matchMedia('(prefers-reduced-motion:reduce)').matches
 function settings(){
@@ -352,11 +383,13 @@ function setupEditor(){
     finally{$('#glb').disabled=false}
   }
   $('#compose').onclose=()=>{
+    if($('#compose').open)return
     preview?.dispose()
     preview=null
   }
 }
 function openForm(){
+  preview?.dispose();preview=null
   pick();$('#warning').textContent='';$('#compose').showModal()
   playState()
   try{
