@@ -2,7 +2,7 @@
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { list, add } from '../lib/board.mjs'
-const files = new Map([['index.html','text/html'],['garden.css','text/css'],['garden.js','text/javascript'],['model.js','text/javascript'],['editor.js','text/javascript']])
+const files = new Map([['index.html','text/html'],['garden.css','text/css'],['garden.js','text/javascript'],['model.js','text/javascript'],['editor.js','text/javascript'],['cloud.js','text/javascript']])
 const port = Number(process.env.PORT || 3000)
 createServer(async (req,res)=>{
   try {

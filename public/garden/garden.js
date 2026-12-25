@@ -4,6 +4,7 @@ const demo=location.protocol==='file:' || new URLSearchParams(location.search).h
 const key=demo?'garden-preview':'garden-live'
 const names=['연분홍','주홍','금빛','옥빛','연보라','백련']
 let rows=[],color=0,view,selected=0,mineOnly=false,posting=false,timer,token,oldPayload
+let cloud=null, ownerCursor=0, identity=0, syncTimer
 const privateNotes=new Map()
 const mine=new Set()
 const myRows=()=>rows.filter(r=>mine.has(r.id))
@@ -36,6 +37,7 @@ function restoreMine(){
 }
 function remember(entry){
   mine.add(entry.id)
+  if(cloud)return true
   try{
     if(demo){
       const saved=myRows().map(r=>({color:r.color,wish:r.wish||privateNotes.get(r.id)||''}))
@@ -141,7 +143,54 @@ function samples(n){
   restoreMine();initialized=true;refresh()
 }
 function privacy(){
-  $('#privacy').textContent=demo?'체험용 연등과 문구는 이 탭을 닫을 때까지 남아요.':$('#share').checked?'문구가 공개 저장돼요. 개인 정보는 적지 마세요.':'색만 공유해요. 비공개 문구는 이 화면을 떠나면 사라져요.'
+  $('#privacy').textContent=demo?'체험용 연등과 문구는 이 탭을 닫을 때까지 남아요.':
+    $('#share').checked?'문구가 공개 저장돼요. 개인 정보는 적지 마세요.':
+    cloud?'문구는 비공개로 저장돼요. 같은 브라우저에서만 다시 읽을 수 있어요.':'색만 공유해요. 비공개 문구는 이 화면을 떠나면 사라져요.'
+}
+function changed(){
+  if(document.hidden||syncTimer)return
+  syncTimer=setTimeout(()=>{syncTimer=null;sync().catch(()=>{})},120)
+}
+function identityChanged(){
+  identity++;ownerCursor=0
+  privateNotes.clear();mine.clear()
+  if($('#collection').open)$('#collection').close()
+  if(selected)pick()
+  updateControls();changed()
+}
+async function loadOwn(){
+  const revision=identity
+  let batch
+  do{
+    batch=await cloud.owned(ownerCursor)
+    if(revision!==identity)return
+    for(const item of batch){
+      mine.add(item.id)
+      if(item.private_wish)privateNotes.set(item.id,item.private_wish)
+      ownerCursor=item.id
+    }
+  }while(batch.length===500)
+  updateControls()
+}
+async function startShared(){
+  $('#write').disabled=true
+  try{
+    const res=await fetch('/api/lanterns?config=1',{cache:'no-store',signal:AbortSignal.timeout(10000)})
+    if(!res.ok)throw Error('config')
+    const config=await res.json()
+    if(config.mode==='supabase'){
+      const {connectCloud}=await import('./cloud.js')
+      cloud=connectCloud(config,changed,identityChanged)
+      document.addEventListener('visibilitychange',changed)
+      window.addEventListener('online',changed)
+    }else if(config.mode==='local')restoreMine()
+    else throw Error('config')
+    $('#write').disabled=false
+    poll()
+  }catch{
+    $('#status').textContent='연결 확인 중'
+    setTimeout(startShared,5000)
+  }
 }
 let queue=Promise.resolve(),initialized=false
 function sync(){
@@ -150,7 +199,7 @@ function sync(){
     let batch
     do{
       const after=rows.at(-1)?.id??0
-      const response=await fetch('/api/lanterns?after='+after,{cache:'no-store',signal:AbortSignal.timeout(9000)})
+      const response=await fetch('/api/lanterns?after='+after,{cache:'no-store',signal:AbortSignal.timeout(18000)})
       if(!response.ok)throw Error('read')
       batch=await response.json()
       if(!Array.isArray(batch))throw Error('data')
@@ -161,22 +210,23 @@ function sync(){
         refresh(initialized)
       }
     }while(batch.length===500)
+    if(cloud)await loadOwn()
     initialized=true
     $('#empty').hidden=rows.length>0
-    $('#status').textContent='함께 보는 중';$('#status').className='live'
+    $('#status').textContent=cloud?.online?'실시간 연결됨':'함께 보는 중';$('#status').className='live'
   }).catch(e=>{
     $('#status').textContent='재연결 중';$('#status').className='';throw e
   })
   return queue
 }
 async function poll(){
-  try{if(!document.hidden)await sync()}catch{}finally{setTimeout(poll,3000)}
+  try{if(!document.hidden)await sync()}catch{}finally{setTimeout(poll,cloud?(cloud.online?60000:8000):3000)}
 }
 async function submit(event){
   event.preventDefault()
   if(posting)return
   const wish=$('#wish').value.trim(),share=$('#share').checked&&!!wish
-  const payload=JSON.stringify({color,share,wish:share?wish:null})
+  const payload=JSON.stringify({color,share,wish:(share||cloud)&&wish?wish:null})
   if(!token||payload!==oldPayload){
     token=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('')
     oldPayload=payload
@@ -188,19 +238,24 @@ async function submit(event){
       entry={...JSON.parse(payload),id:rows.length+1}
       rows.push(entry);refresh(true)
     }else{
-      const response=await fetch('/api/lanterns',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...JSON.parse(payload),token}),signal:AbortSignal.timeout(10000)})
-      if(!response.ok)throw Error('post')
+      const headers={'Content-Type':'application/json'}
+      if(cloud)headers.Authorization=await cloud.authorization()
+      const response=await fetch('/api/lanterns',{method:'POST',headers,body:JSON.stringify({...JSON.parse(payload),token}),signal:AbortSignal.timeout(18000)})
+      if(!response.ok)throw Error(response.status===429?'rate':response.status===401?'auth':'post')
       entry=await response.json()
     }
-    if(!share && wish)privateNotes.set(entry.id,wish)
-    const saved=remember(entry)
+    if(!cloud && !share && wish)privateNotes.set(entry.id,wish)
+    const saved=cloud?true:remember(entry)
     if(!demo)await sync()
+    if(cloud&&!mine.has(entry.id))throw Error('auth')
     token=null
     $('#compose').close();$('#share').checked=false;$('#wish').value=''
     refresh();pick(entry.id,true)
     notice(saved?'하늘에 연등을 띄웠어요.':'연등을 띄웠지만 이 브라우저에 목록을 저장하지 못했어요.',saved?1700:4000)
-  }catch{
-    $('#warning').textContent='저장을 확인할 수 없어요. 연결 후 다시 눌러 주세요.'
+  }catch(error){
+    $('#warning').textContent=error.message==='rate'?'잠시 기다린 뒤 다시 띄워 주세요.':
+      error.message==='auth'?'익명 로그인에 실패했어요. 브라우저의 사이트 데이터 설정을 확인해 주세요.':
+      '저장을 확인할 수 없어요. 연결 후 다시 눌러 주세요.'
   }finally{posting=false;$('#form').inert=false;$('#post').disabled=false}
 }
 let preview=null,paused=matchMedia('(prefers-reduced-motion:reduce)').matches
@@ -299,15 +354,15 @@ function boot(){
     $('#status').textContent='미리보기'
     samples(52)
   }else{
-    restoreMine()
+    startShared()
     window.addEventListener('storage',e=>{
+      if(cloud)return
       if(e.key!==null&&e.key!==key&&!e.key.startsWith(key+':'))return
       mine.clear();restoreMine()
       if(!mine.has(selected))mineOnly=false
       updateControls()
       if($('#collection').open)$('#collection').close()
     })
-    poll()
     if(new URLSearchParams(location.search).get('from')==='studio'){
       $('#return').hidden=false
       try{

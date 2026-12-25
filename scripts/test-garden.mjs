@@ -7,6 +7,7 @@ import { GET,POST } from '../app/api/lanterns/route.js'
 
 const tmp=mkdtempSync(join(tmpdir(),'garden-check-'))
 process.env.LANTERN_DIR=tmp
+for(const name of ['NEXT_PUBLIC_SUPABASE_URL','NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY','VERCEL'])delete process.env[name]
 const url='http://localhost/api/lanterns'
 const send=body=>POST(new Request(url,{method:'POST',body:JSON.stringify(body),headers:{'content-type':'application/json'}}))
 const read=async(n=0)=>(await GET(new Request(url+'?after='+n))).json()

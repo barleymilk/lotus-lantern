@@ -9,3 +9,6 @@ out/
 .vercel/
 *.sqlite*
 /yeon-preview.html
+/public/garden/cloud.js
+/supabase/.temp/
+/supabase/.branches/
