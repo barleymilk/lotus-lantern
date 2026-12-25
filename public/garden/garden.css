@@ -11,7 +11,7 @@ canvas,#shade{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 #shade,#day{transition:opacity 1s}
 #day,.day #shade{opacity:0}.day #day{opacity:1}
 body.day{color:#182f50;--bg:#f6fcff9c;--line:#ffffff8a;--press:#254267;--text:#fff;--shadow:0 1px 6px #fff9}
-header,.signature,.upper,aside,.actions,.pill,.row,.colors,.check,button{display:flex;align-items:center}
+header,.signature,.upper,aside,.actions,.pill,.row,.colors,button{display:flex;align-items:center}
 header,.row,.colors{justify-content:space-between}
 header{position:fixed;inset:max(30px,env(safe-area-inset-top)) 3.4% auto;pointer-events:none;text-shadow:var(--shadow)}
 .upper,.signature{gap:12px}.signature svg{color:var(--press)}
@@ -61,9 +61,7 @@ p{font-size:14px;line-height:1.7;color:#f6dabb;margin:8px 0}
 .colors button:after{content:'';background:radial-gradient(circle at 35% 35%,#ffffff9a,transparent 64%),var(--c);width:30px;height:30px;border-radius:50%}
 .colors [aria-pressed=true]:after{outline:1.5px solid var(--c);outline-offset:4px}
 label{font-size:14px}
-#wish{background:#0b0d20;border:var(--edge);border-radius:12px;padding:14px;width:100%;margin:9px 0 17px;color:inherit;font-family:inherit;font-size:16px}
-.check{gap:7px;margin-bottom:5px}
-#share{accent-color:var(--gold);width:16px;height:16px;margin:0}
+#nickname,#wish{background:#0b0d20;border:var(--edge);border-radius:12px;padding:14px;width:100%;margin:9px 0 17px;color:inherit;font-family:inherit;font-size:16px}
 #post{width:100%;margin-top:20px}#warning{font-size:13px;color:#ffae9d;margin-top:6px}
 
 @media(max-width:760px){
@@ -78,7 +76,7 @@ label{font-size:14px}
   #write{font-size:15px;height:48px}
 }
 @media(max-width:370px){.upper .pill svg,.signature svg{display:none}}
-@media(max-height:600px){header{top:8px}aside,#pages{bottom:12px}footer{bottom:8px}#which,#guide{display:none}#write{height:42px}#reading button{min-height:32px}}
+@media(max-height:600px){header{top:8px}aside,#pages{bottom:12px}footer{bottom:8px}#guide{display:none}#which{font-size:11px;margin-top:2px}#write{height:42px}#reading button{min-height:32px}}
 @media(prefers-reduced-motion:reduce){#shade,#day,button{transition:none}}
 /* Single-lantern studio */
 #compose{
@@ -107,7 +105,6 @@ label{font-size:14px}
 .colors{margin:10px 0 16px}
 .wind{display:flex;align-items:center;justify-content:space-between;gap:22px;border-bottom:1px solid #ffffff1a;padding-bottom:20px;margin-bottom:22px}
 #breeze{width:58%;accent-color:#ffd59a;cursor:pointer}
-#privacy{display:block;margin-top:8px;line-height:1.5}
 #post{margin-top:22px}
 @media(max-width:740px) and (orientation:portrait){
   #compose{width:100vw;height:100dvh;max-height:100dvh;border-radius:0;border:0}
@@ -121,9 +118,8 @@ label{font-size:14px}
   .colors{margin:4px 0 9px}
   .colors button:after{width:26px;height:26px}
   .wind{padding-bottom:11px;margin-bottom:10px}
-  #wish{padding:11px 12px;margin:7px 0 12px}
+  #nickname,#wish{padding:11px 12px;margin:7px 0 12px}
   #post{height:44px;margin-top:10px}
-  #privacy{margin-top:5px;font-size:11px}
   .tools{top:16px;left:14px}
   .tools button{width:36px;min-height:36px}
 }
@@ -131,7 +127,7 @@ label{font-size:14px}
   .studio{grid-template-columns:minmax(0,1fr) minmax(310px,46%)}
   .stage{position:sticky;top:0;align-self:start;height:95dvh}
   #form{padding:12px 20px}
-  #destination,.colors,.wind,#wish,#post{margin:6px 0}
+  #destination,.colors,.wind,#nickname,#wish,#post{margin:6px 0}
   .wind{padding-bottom:8px}
   #moveHint{font-size:10px;bottom:4px}
   #close{min-height:34px}
@@ -154,3 +150,9 @@ label{font-size:14px}
 #entries span{font-size:15px;line-height:1.4}
 #reopen{display:inline-flex;font-size:inherit;padding:0 8px;min-height:24px;text-decoration:underline;text-underline-offset:3px;text-shadow:inherit}
 @media(max-width:360px){#mine{padding:0 12px}#write{padding:0 16px}#which{font-size:11px}}
+
+.nickname-field{display:flex;gap:8px}
+.nickname-field #nickname{min-width:0;flex:1}
+#randomName{flex:none;gap:5px;color:var(--gold);border:var(--edge);border-radius:12px;font-size:13px;padding:0 11px;margin:9px 0 17px}
+@media(max-width:740px) and (orientation:portrait){#randomName{margin:7px 0 12px}}
+@media(max-height:610px) and (orientation:landscape){#randomName{margin:6px 0}}

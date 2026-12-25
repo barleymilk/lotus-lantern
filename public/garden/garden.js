@@ -10,6 +10,13 @@ const mine=new Set()
 const myRows=()=>rows.filter(r=>mine.has(r.id))
 const note=row=>row.wish||privateNotes.get(row.id)||'마음에 간직한 소원'
 
+const koreaDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'})
+function lanternCaption(row){
+  const author=row.nickname||'익명'
+  const date=Date.parse(row.created_at)
+  return Number.isFinite(date)?author+' · '+koreaDate.format(date).replaceAll('-','.'):author
+}
+
 function restoreMine(){
   try{
     if(demo){
@@ -17,9 +24,9 @@ function restoreMine(){
       if(!Array.isArray(entries))return
       for(const item of entries){
         if(!item||!Number.isInteger(item.color)||!names[item.color]||
-            typeof item.wish!=='string'||item.wish.length>18)continue
+            typeof item.wish!=='string'||item.wish.length>30)continue
         const id=rows.length+1
-        rows.push({id,color:item.color,wish:item.wish})
+        rows.push({id,nickname:item.nickname,color:item.color,wish:item.wish,created_at:item.created_at})
         mine.add(id)
       }
     }else{
@@ -40,7 +47,7 @@ function remember(entry){
   if(cloud)return true
   try{
     if(demo){
-      const saved=myRows().map(r=>({color:r.color,wish:r.wish||privateNotes.get(r.id)||''}))
+      const saved=myRows().map(r=>({color:r.color,nickname:r.nickname,created_at:r.created_at,wish:r.wish||privateNotes.get(r.id)||''}))
       sessionStorage.setItem(key,JSON.stringify(saved))
     }else localStorage.setItem(key+':'+entry.id,'1')
     return true
@@ -58,7 +65,7 @@ function updateControls(){
   if(!row)return
   const index=own.findIndex(r=>r.id===selected)
   const label=index<0?'':mineOnly?'내 연등 '+(index+1)+' / '+count+' · ':'내 연등 · '
-  $('#caption').textContent=label+names[row.color]+' 연등 · '+(selected<0?'기본 소원':selected+'번째 소원')
+  $('#caption').textContent=label+lanternCaption(row)
 }
 function showMine(){
   const own=myRows().reverse()
@@ -73,7 +80,7 @@ function showMine(){
     const label=document.createElement('span')
     label.textContent=note(row)
     const detail=document.createElement('small')
-    detail.textContent=names[row.color]+' 연등 · '+row.id+'번째 소원'
+    detail.textContent=names[row.color]+' 연등 · '+lanternCaption(row)
     item.style.setProperty('--tone',LanternEditor.swatches[row.color])
     if(row.id===selected)item.setAttribute('aria-current','true')
     item.append(label,detail)
@@ -142,14 +149,14 @@ function samples(){
     '엄마랑 둘이 떠나는 첫 여행','동생의 첫 출근을 응원해','올봄엔 꼭 꽃을 피워 주렴','우리가 만든 노래가 들리길',
     '처음 뛸 마라톤 무사히 완주','할머니와 오래 손잡고 걷기','나에게 조금 더 다정하기','모두 무사히 집에 닿기를']
   const tones=[0,3,2,1,4,5,0,1,2,4,3,2,0]
-  rows=Array.from({length:!demo?wishes.length:52},(_,i)=>({id:!demo?-(i+1):i+1,color:tones[i%tones.length],wish:wishes[i%wishes.length]}))
+  const authors='달빛고래 작은별 봄의조각 새벽공기 구름한점 민들레 은하수 초록잎 보름달 여름밤 들꽃 노을빛 파도소리 책갈피 꿈결 흰구름 산책길 첫걸음 햇살 한소절 바람결 손잡이 온기 별마루'.split(' ')
+  rows=Array.from({length:demo?52:wishes.length},(_,i)=>({
+    id:demo?i+1:-(i+1),color:tones[i%tones.length],wish:wishes[i%wishes.length],
+    nickname:authors[i%authors.length],
+    created_at:new Date(Date.UTC(2026,11,25-Math.floor(i/4))).toISOString()
+  }))
   if(demo){restoreMine();initialized=true}
   refresh()
-}
-function privacy(){
-  $('#privacy').textContent=demo?'체험용 연등과 문구는 이 탭을 닫을 때까지 남아요.':
-    $('#share').checked?'문구가 공개 저장돼요. 개인 정보는 적지 마세요.':
-    cloud?'문구는 비공개로 저장돼요. 같은 브라우저에서만 다시 읽을 수 있어요.':'색만 공유해요. 비공개 문구는 이 화면을 떠나면 사라져요.'
 }
 function changed(){
   if(document.hidden||syncTimer)return
@@ -187,7 +194,7 @@ async function startShared(){
       cloud=connectCloud(config,changed,identityChanged)
       document.addEventListener('visibilitychange',changed)
       window.addEventListener('online',changed)
-    }else if(config.mode==='local')restoreMine()
+    }else if(config.mode==='local'){samples();restoreMine()}
     else throw Error('config')
     $('#write').disabled=false
     poll()
@@ -229,12 +236,17 @@ async function poll(){
 async function submit(event){
   event.preventDefault()
   if(posting)return
-  const wish=$('#wish').value.trim(),share=$('#share').checked&&!!wish
-  if(share&&typeof wish==='string'&&/(https?:\/\/|www\.|시발|씨발|개새끼|병신|좆같|죽어라)/i.test(wish.replace(/\s/g,''))){
+  const wish=$('#wish').value.trim()
+  if(/(https?:\/\/|www\.|시발|씨발|개새끼|병신|좆같|죽어라)/i.test(wish.replace(/\s/g,''))){
     $('#warning').textContent='공개 소원에서 링크나 부적절한 표현을 지워 주세요.'
     return
   }
-  const payload=JSON.stringify({color,share,wish:(share||cloud)&&wish?wish:null})
+  const nickname=$('#nickname').value.trim()||null
+  if(nickname!==null&&(typeof nickname!=='string'||nickname.length>10||/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/u.test(nickname)||/(https?:\/\/|www\.|시발|씨발|개새끼|병신|좆같|죽어라)/i.test(nickname.replace(/\s/g,'')))){
+    $('#warning').textContent='닉네임은 링크나 부적절한 표현 없이 10자 이내로 입력해 주세요.'
+    return
+  }
+  const payload=JSON.stringify({color,share:true,nickname,wish:wish||null})
   if(!token||payload!==oldPayload){
     token=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('')
     oldPayload=payload
@@ -243,7 +255,7 @@ async function submit(event){
   try{
     let entry
     if(demo){
-      entry={...JSON.parse(payload),id:rows.length+1}
+      entry={...JSON.parse(payload),id:rows.length+1,created_at:new Date().toISOString()}
       rows.push(entry);refresh(true)
     }else{
       const headers={'Content-Type':'application/json'}
@@ -252,12 +264,11 @@ async function submit(event){
       if(!response.ok)throw Error(response.status===429?'rate':response.status===401?'auth':'post')
       entry=await response.json()
     }
-    if(!cloud && !share && wish)privateNotes.set(entry.id,wish)
     const saved=cloud?true:remember(entry)
     if(!demo)await sync()
     if(cloud&&!mine.has(entry.id))throw Error('auth')
     token=null
-    $('#compose').close();$('#share').checked=false;$('#wish').value=''
+    $('#compose').close();$('#wish').value=''
     refresh();pick(entry.id,true);view.ignite()
     notice(saved?'하늘에 연등을 띄웠어요.':'연등을 띄웠지만 이 브라우저에 목록을 저장하지 못했어요.',saved?1700:4000)
   }catch(error){
@@ -272,7 +283,7 @@ function settings(){
 }
 function updatePreview(){
   const info=settings()
-  $('#chars').textContent=info.wish.length+' / 18'
+  $('#chars').textContent=info.wish.length+' / 30'
   preview?.set(info)
 }
 function playState(){
@@ -282,7 +293,20 @@ function playState(){
   button.querySelector('path').setAttribute('d',paused?'M7 4l12 8-12 8Z':'M9 5v14M15 5v14')
   updatePreview()
 }
+const nameStarts='달빛 별빛 새벽 노을 햇살 봄날 은빛 바람 구름 이슬 밤하늘 여름 겨울 가을 초록 꽃잎'.split(' ')
+const nameEnds='고래 토끼 여우 나비 다람쥐 수달 고양이 소나무 연꽃 파도 민들레 숲 호수 반딧불 조각 편지'.split(' ')
+function randomNickname(current){
+  const count=nameStarts.length*nameEnds.length
+  const nameAt=i=>nameStarts[Math.floor(i/nameEnds.length)]+nameEnds[i%nameEnds.length]
+  const index=Math.floor(Math.random()*count)
+  const name=nameAt(index)
+  return name===current?nameAt((index+1)%count):name
+}
 function setupEditor(){
+  $('#randomName').onclick=()=>{
+    const input=$('#nickname')
+    input.value=randomNickname(input.value.trim())
+  }
   $('#compose').oncancel=e=>{if(posting)e.preventDefault()}
   $('#wish').oninput=updatePreview
   $('#breeze').oninput=updatePreview
@@ -301,7 +325,7 @@ function setupEditor(){
   }
 }
 function openForm(){
-  pick();privacy();$('#warning').textContent='';$('#compose').showModal()
+  pick();$('#warning').textContent='';$('#compose').showModal()
   playState()
   try{
     preview=LanternEditor.open($('#single'),settings())
@@ -343,7 +367,7 @@ function boot(){
   $('#write').onclick=openForm;$('#close').onclick=()=>$('#compose').close()
   $('#form').onsubmit=submit;$('#mine').onclick=$('#reopen').onclick=showMine
   $('#hideList').onclick=()=>$('#collection').close()
-  $('#dismiss').onclick=()=>pick();$('#share').onchange=privacy
+  $('#dismiss').onclick=()=>pick()
   $('#toggle').onclick=()=>{
     const clean=document.body.classList.toggle('clean')
     $('#toggle').title=clean?'도구 보기':'화면 가득 보기'
@@ -358,8 +382,8 @@ function boot(){
     if(e.key==='ArrowLeft')move(-1)
     if(e.key==='ArrowRight')move(1)
   })
-  samples()
   if(demo){
+    samples()
     $('#status').textContent='미리보기'
   }else{
     startShared()

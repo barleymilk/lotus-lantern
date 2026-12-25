@@ -69,10 +69,16 @@
     <div class="row option"><span>꽃잎 색</span><output id="tone"></output></div>
     <div class="colors" role="group" aria-label="연등 색"></div>
     <div class="wind"><label for="breeze">바람 세기</label><input id="breeze" type="range" min="0" max="2" value="1" step=".05"></div>
-    <div class="row"><label for="wish">소원 <small>선택</small></label><small id="chars">0 / 18</small></div>
-    <input id="wish" maxlength="18" placeholder="열여덟 자 안에 마음을 담아 보세요" autocomplete="off">
-    <label class="check"><input type="checkbox" id="share">소원 문구도 모두에게 공개하기</label>
-    <small id="privacy">소원 문구의 공개 여부를 선택하세요.</small>
+    <div class="row"><label for="nickname">닉네임 <small>선택 · 전체 공개</small></label><small>최대 10자</small></div>
+    <div class="nickname-field">
+      <input id="nickname" maxlength="10" placeholder="비워 두면 익명" autocomplete="off">
+      <button id="randomName" type="button" aria-label="랜덤 닉네임 생성">
+        <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><rect x="2" y="2" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="6" cy="6" r="1.3"/><circle cx="14" cy="6" r="1.3"/><circle cx="10" cy="10" r="1.3"/><circle cx="6" cy="14" r="1.3"/><circle cx="14" cy="14" r="1.3"/></svg>
+        랜덤 생성
+      </button>
+    </div>
+    <div class="row"><label for="wish">소원 <small>선택 · 전체 공개</small></label><small id="chars">0 / 30</small></div>
+    <input id="wish" maxlength="30" placeholder="서른 자 안에 마음을 담아 보세요" autocomplete="off">
     <div id="warning" role="alert"></div>
     <button id="post" class="primary">하늘에 띄우기</button>
   </form>

@@ -5,13 +5,19 @@ import assert from 'node:assert/strict'
 import { arrange, ripple, step } from '../lib/flock.mjs'
 import { GET,POST } from '../app/api/lanterns/route.js'
 
+import {wishColumns} from '../lib/paper.mjs'
+for(const text of ['한'.repeat(30),'우리 가족이 언제나 건강하고 행복하기를','취업성공할수있기를 기도합니다','가 나 다']){
+  const cols=wishColumns(text)
+  assert.ok(cols.length<=3)
+  assert.equal(cols.map(c=>c.join('')).join(' '),text)
+}
 const tmp=mkdtempSync(join(tmpdir(),'garden-check-'))
 process.env.LANTERN_DIR=tmp
 for(const name of ['NEXT_PUBLIC_SUPABASE_URL','NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY','VERCEL'])delete process.env[name]
 const url='http://localhost/api/lanterns'
 const send=body=>POST(new Request(url,{method:'POST',body:JSON.stringify(body),headers:{'content-type':'application/json'}}))
 const read=async(n=0)=>(await GET(new Request(url+'?after='+n))).json()
-const make=i=>({token:i.toString(16).padStart(32,'0'),color:i%6,share:i%2===0,wish:'소원 '+i})
+const make=i=>({token:i.toString(16).padStart(32,'0'),color:i%6,share:i%2===0,wish:i===2?'한'.repeat(30):'소원 '+i})
 try {
   const results=await Promise.all(Array.from({length:78},(_,i)=>send(make(i))))
   assert.ok(results.every(r=>r.status===201))
@@ -22,7 +28,7 @@ try {
   assert.equal((await send(make(2))).status,200)
   assert.equal((await send({...make(2),color:4})).status,409)
   assert.equal((await send({...make(84),color:6})).status,400)
-  assert.equal((await send({...make(84),wish:'너'.repeat(19)})).status,400)
+  assert.equal((await send({...make(84),wish:'너'.repeat(31)})).status,400)
   assert.equal((await read()).length,78)
   assert.equal((await read(77)).length,1)
   for(const aspect of [.45,.7,1,1.77,2.2]){

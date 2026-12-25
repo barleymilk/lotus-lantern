@@ -12,8 +12,9 @@ assert.equal((await get('?config=1')).status,503)
 process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY='sb_publishable_example'
 assert.equal((await (await get('?config=1')).json()).mode,'supabase')
 assert.equal((await post(false)).status,401)
-assert.equal((await post(true,{wish:'너'.repeat(19)})).status,400)
+assert.equal((await post(true,{wish:'너'.repeat(31)})).status,400)
 assert.equal((await get('?after=-1')).status,400)
+assert.equal((await post(true,{nickname:'가'.repeat(11)})).status,400)
 let mode=201, seen
 globalThis.fetch=async (url,opts)=>{
   seen={url,...opts}
@@ -26,7 +27,7 @@ const result=await post()
 assert.equal(result.status,201)
 assert.deepEqual(await result.json(),expected)
 assert.equal(seen.headers.Authorization,'Bearer example')
-assert.deepEqual(JSON.parse(seen.body),{p_token:'b'.repeat(32),p_wish:'개인 소원',p_share:false,p_color:3})
+assert.deepEqual(JSON.parse(seen.body),{p_token:'b'.repeat(32),p_wish:'개인 소원',p_share:false,p_color:3,p_nickname:null})
 assert.deepEqual(await (await get('?after=6')).json(),[expected])
 assert.ok(seen.url.endsWith('id=gt.6'))
 assert.ok(!seen.headers.Authorization)

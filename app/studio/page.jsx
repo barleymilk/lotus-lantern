@@ -225,9 +225,9 @@ export default function Page() {
             aria-label="소원 문구"
             onChange={(e) => edit(e.target.value)}
             placeholder="어떤 소원을 빌고 싶나요?"
-            maxLength={18}
+            maxLength={30}
           />
-          <small>{draft.length} / 18</small>
+          <small>{draft.length} / 30</small>
           <button className="apply">소원 달기</button>
         </form>
       </dialog>
