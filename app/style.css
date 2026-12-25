@@ -172,7 +172,6 @@ header,
 button,
 .bar,
 .motion,
-.motion label,
 .swatches,
 .row {
   display: flex;
@@ -310,15 +309,6 @@ dialog {
   padding-left: 18px;
   gap: 2px;
 }
-.motion label {
-  gap: 9px;
-  margin-right: 8px;
-}
-.motion input {
-  width: 92px;
-  accent-color: var(--gold);
-  cursor: pointer;
-}
 .bar > button,
 .apply {
   padding: 0 20px;
@@ -420,9 +410,6 @@ small {
   .motion {
     border: none;
     padding: 0;
-  }
-  .motion input {
-    width: 62px;
   }
   .motion button {
     min-width: 34px;

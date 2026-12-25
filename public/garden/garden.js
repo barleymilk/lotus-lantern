@@ -3,6 +3,7 @@ const $=s=>document.querySelector(s)
 const demo=location.protocol==='file:' || location.pathname.toLowerCase()==='/demo' || new URLSearchParams(location.search).has('demo')
 const key=demo?'garden-preview':'garden-live'
 const names=['연분홍','주홍','금빛','옥빛','연보라','백련']
+let nextDemoId=1
 let rows=[],color=0,view,selected=0,mineOnly=false,posting=false,timer,token,oldPayload
 let cloud=null, ownerCursor=0, identity=0, syncTimer
 const privateNotes=new Map()
@@ -25,7 +26,8 @@ function restoreMine(){
       for(const item of entries){
         if(!item||!Number.isInteger(item.color)||!names[item.color]||
             typeof item.wish!=='string'||item.wish.length>30)continue
-        const id=rows.length+1
+        const id=Number.isSafeInteger(item.id)&&item.id>=nextDemoId?item.id:nextDemoId
+        nextDemoId=id+1
         rows.push({id,nickname:item.nickname,color:item.color,wish:item.wish,created_at:item.created_at})
         mine.add(id)
       }
@@ -47,8 +49,7 @@ function remember(entry){
   if(cloud)return true
   try{
     if(demo){
-      const saved=myRows().map(r=>({color:r.color,nickname:r.nickname,created_at:r.created_at,wish:r.wish||privateNotes.get(r.id)||''}))
-      sessionStorage.setItem(key,JSON.stringify(saved))
+      saveDemo()
     }else localStorage.setItem(key+':'+entry.id,'1')
     return true
   }catch{return false}
@@ -66,6 +67,7 @@ function updateControls(){
   const index=own.findIndex(r=>r.id===selected)
   const label=index<0?'':mineOnly?'내 연등 '+(index+1)+' / '+count+' · ':'내 연등 · '
   $('#caption').textContent=label+lanternCaption(row)
+  renderActions(row)
 }
 function showMine(){
   const own=myRows().reverse()
@@ -80,7 +82,7 @@ function showMine(){
     const label=document.createElement('span')
     label.textContent=note(row)
     const detail=document.createElement('small')
-    detail.textContent=names[row.color]+' 연등 · '+lanternCaption(row)
+    detail.textContent=(row.fulfilled_at?'★ 이뤄진 소원':names[row.color]+' 연등')+' · '+lanternCaption(row)+' · 빛 '+(row.lights||0)+'개'
     item.style.setProperty('--tone',LanternEditor.swatches[row.color])
     if(row.id===selected)item.setAttribute('aria-current','true')
     item.append(label,detail)
@@ -103,7 +105,7 @@ const lastPage=()=>Math.max(0,Math.ceil(rows.length/pageSize)-1)
 function refresh(animate=false){
   $('#total').textContent=rows.length.toLocaleString('ko-KR')
   updateControls()
-  $('#guide').hidden=$('#pulse').hidden=$('#home').hidden=!rows.length
+  $('#dance').hidden=$('#guide').hidden=$('#pulse').hidden=$('#home').hidden=!rows.length
   $('#empty').hidden=rows.length>0||!initialized
   $('#pages').hidden=lastPage()===0
   $('#page').textContent=(page+1)+' / '+(lastPage()+1)
@@ -112,6 +114,7 @@ function refresh(animate=false){
 function goTo(index){
   page=(index+lastPage()+1)%(lastPage()+1)
   view.reset();refresh()
+  if(!demo&&initialized)changed()
 }
 function zoom(value){
   enlarged=value
@@ -188,7 +191,17 @@ function samples(){
     nickname:authors[i%authors.length],
     created_at:new Date(Date.UTC(2026,11,25-Math.floor(i/4))).toISOString()
   }))
-  if(demo){restoreMine();initialized=true}
+  nextDemoId=rows.length+1
+  rows=rows.filter(r=>!readSetting(r.id,'hidden'))
+  if(demo){
+    restoreMine();initialized=true
+    for(const row of rows){
+      try{
+        const saved=JSON.parse(readSetting(row.id,'effect'))
+        if(saved)applyChange(saved)
+      }catch{}
+    }
+  }
   refresh()
 }
 function changed(){
@@ -199,7 +212,9 @@ function identityChanged(){
   identity++;ownerCursor=0
   privateNotes.clear();mine.clear()
   if($('#collection').open)$('#collection').close()
-  if(selected&&selected!==pendingId)pick()
+  if(selected&&selected!==pendingId)pick(selected)
+  for(const sheet of document.querySelectorAll('#scheduleSheet[open],#shareSheet[open],#starSheet[open]'))sheet.close()
+  showDue()
   updateControls();changed()
 }
 async function loadOwn(){
@@ -224,7 +239,7 @@ async function startShared(){
     const config=await res.json()
     if(config.mode==='supabase'){
       const {connectCloud}=await import('./cloud.js')
-      cloud=connectCloud(config,changed,identityChanged)
+      cloud=connectCloud(config,changed,identityChanged,applyChange,removeWish)
       document.addEventListener('visibilitychange',changed)
       window.addEventListener('online',changed)
     }else if(config.mode==='local'){samples();restoreMine()}
@@ -255,6 +270,7 @@ function sync(){
         readCursor=batch.at(-1).id
         const existing=new Map(rows.map(row=>[row.id,row]))
         for(const row of batch){
+          if(removed.has(row.id)||readSetting(row.id,'hidden'))continue
           const previous=existing.get(row.id)
           if(previous)Object.assign(previous,row)
           else rows.push(row)
@@ -266,6 +282,9 @@ function sync(){
       }
     }while(batch.length===500)
     if(cloud)await loadOwn()
+    if(!cloud||initialized)await loadEffects()
+    openRequestedWish()
+    showDue()
     initialized=true
     $('#empty').hidden=rows.length>0
     $('#status').textContent=cloud?.online?'실시간 연결됨':'함께 보는 중';$('#status').className='live'
@@ -280,6 +299,11 @@ async function poll(){
 async function submit(event){
   event.preventDefault()
   if(posting)return
+  const returnDate=draftDate
+  if(returnDate&&returnDate<futureDate(0,1)){
+    $('#warning').textContent='다시 볼 날짜를 내일 이후로 지정해 주세요.'
+    return
+  }
   const wish=$('#wish').value.trim()
   if(/(https?:\/\/|www\.|시발|씨발|개새끼|병신|좆같|죽어라)/i.test(wish.replace(/\s/g,''))){
     $('#warning').textContent='공개 소원에서 링크나 부적절한 표현을 지워 주세요.'
@@ -296,7 +320,7 @@ async function submit(event){
     oldPayload=payload
   }
   posting=true;$('#form').inert=true;$('#post').disabled=true;$('#warning').textContent=''
-  const entry={...JSON.parse(payload),id:demo?rows.length+1:pendingId,created_at:new Date().toISOString()}
+  const entry={...JSON.parse(payload),id:demo?nextDemoId++:pendingId,created_at:new Date().toISOString()}
   const originalPage=page
   $('#write').disabled=true
   const saving=setTimeout(()=>notice('연등을 저장하고 있어요…',0),1200)
@@ -306,11 +330,11 @@ async function submit(event){
     page=lastPage()
     refresh()
     pick(entry.id)
-    view.ignite()
+    view.ignite();chime()
     if(!demo){
       const headers={'Content-Type':'application/json'}
       if(cloud)headers.Authorization=await cloud.authorization()
-      const response=await fetch('/api/lanterns',{method:'POST',headers,body:JSON.stringify({...JSON.parse(payload),token}),signal:AbortSignal.timeout(18000)})
+      const response=await fetch('/api/lanterns',{method:'POST',headers,body:JSON.stringify({...JSON.parse(payload),token,actor:cloud?undefined:localActor()}),signal:AbortSignal.timeout(18000)})
       if(!response.ok)throw Error(response.status===429?'rate':response.status===401?'auth':'post')
       const savedEntry=await response.json()
       if(!Number.isSafeInteger(savedEntry.id)||savedEntry.id<=0)throw Error('post')
@@ -318,11 +342,16 @@ async function submit(event){
       Object.assign(entry,savedEntry)
     }
     const saved=remember(entry)
+    // Wait for the real id so a failed launch never leaves a reminder behind.
+    const scheduled=returnDate&&saved&&writeSetting(entry.id,'date',returnDate)
+    setDraftDate('')
     token=null
     $('#wish').value=''
     if(selected===entry.id)mineOnly=true
     refresh()
-    notice(saved?'하늘에 연등을 띄웠어요.':'연등을 띄웠지만 이 브라우저에 목록을 저장하지 못했어요.',saved?1700:4000)
+    if(!saved)notice('연등을 띄웠지만 이 브라우저에 목록을 저장하지 못했어요.',4000)
+    else if(returnDate&&!scheduled)notice('연등을 띄웠지만 다시 볼 날짜를 저장하지 못했어요.',4000)
+    else notice(scheduled?returnDate+'에 다시 만나요.':'하늘에 연등을 띄웠어요.',1700)
   }catch(error){
     rows=rows.filter(row=>row!==entry)
     pick()
@@ -342,7 +371,7 @@ async function submit(event){
 }
 let preview=null,paused=matchMedia('(prefers-reduced-motion:reduce)').matches
 function settings(){
-  return {color,wish:$('#wish').value,wind:Number($('#breeze').value),paused}
+  return {color,wish:$('#wish').value,paused}
 }
 function updatePreview(){
   const info=settings()
@@ -372,7 +401,6 @@ function setupEditor(){
   }
   $('#compose').oncancel=e=>{if(posting)e.preventDefault()}
   $('#wish').oninput=updatePreview
-  $('#breeze').oninput=updatePreview
   $('#reset').onclick=()=>preview?.reset()
   $('#pause').onclick=()=>{paused=!paused;playState()}
   $('#glb').onclick=async()=>{
@@ -399,21 +427,387 @@ function openForm(){
     $('#warning').textContent='연등 미리보기를 열지 못했어요. 창을 닫고 다시 열어 주세요.'
   }
 }
+function introduce(){
+  const intro=$('#intro')
+  const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches
+  let timer
+  function enter(skip){
+    clearTimeout(timer)
+    if(!skip&&!reduced)view.reveal()
+    document.body.classList.remove('opening')
+    intro.inert=true
+    if(skip||reduced)intro.remove()
+    else setTimeout(()=>intro.remove(),750)
+  }
+  $('#skipIntro').onclick=()=>enter(true)
+  if(requestedId)enter(true)
+  else timer=setTimeout(()=>enter(false),2750)
+}
+
+// One anonymous account per browser in the shared sky. Preview wishes
+// and actions are kept in this tab only.
+const requestedId=Number(new URLSearchParams(location.search).get('lantern'))
+let openedLink=false
+const acting=new Set()
+function wishKey(id,kind){return key+'-'+kind+'-'+id}
+function readSetting(id,kind){
+  try{return (demo?sessionStorage:localStorage).getItem(wishKey(id,kind))}catch{return null}
+}
+function writeSetting(id,kind,value){
+  try{
+    const storage=demo?sessionStorage:localStorage
+    if(value)storage.setItem(wishKey(id,kind),value)
+    else storage.removeItem(wishKey(id,kind))
+    return true
+  }catch{return false}
+}
+function openRequestedWish(){
+  if(openedLink)return
+  openedLink=true
+  if(Number.isSafeInteger(requestedId)&&requestedId){
+    if(rows.some(r=>r.id===requestedId))pick(requestedId)
+    else notice('링크에 있는 연등을 찾지 못했어요.')
+  }
+  showDue()
+}
+function localActor(){
+  let actor=readSetting(0,'actor')
+  if(!actor){
+    actor=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('')
+    if(!writeSetting(0,'actor',actor))throw Error('storage')
+  }
+  return actor
+}
+async function loadEffects(){
+  const ids=rows.slice(page*pageSize,(page+1)*pageSize).map(r=>r.id).filter(id=>id!==pendingId)
+  if(!ids.length)return
+  let list
+  if(cloud)list=await cloud.effects(ids)
+  else{
+    const response=await fetch('/api/lanterns?effects&ids='+ids.join(','),{cache:'no-store',signal:AbortSignal.timeout(12000)})
+    if(!response.ok)throw Error('effects')
+    list=await response.json()
+  }
+  if(!Array.isArray(list))throw Error('effects')
+  const present=new Set(list.map(row=>row.id))
+  for(const id of ids)if(!present.has(id))removeWish(id)
+  for(const data of list)applyChange(data)
+}
+function applyChange(data){
+  const row=rows.find(r=>r.id===data.id)
+  if(!row)return
+  if((row.lights||0)>=(data.lights||0)&&(!data.fulfilled_at||row.fulfilled_at))return
+  row.lights=Math.max(row.lights||0,data.lights||0)
+  row.fulfilled_at ||= data.fulfilled_at
+  updateControls()
+  if($('#collection').open)showMine()
+}
+function renderActions(row){
+  const own=mine.has(row.id)
+  const done=!!row.fulfilled_at
+  const busy=acting.has(row.id)
+  const sent=!!readSetting(row.id,'sent')
+  $('#wishActions').hidden=row.id===pendingId
+  $('#support').hidden=own||done
+  $('#support').disabled=busy||sent
+  $('#support').textContent=sent?'빛을 보탰어요':'빛 보태기'
+  $('#lightCount').textContent=(done?'★ ':'')+'✧ '+(row.lights||0)
+  $('#lightCount').setAttribute('aria-label',(done?'이뤄진 소원, ':'')+'보탠 빛 '+(row.lights||0)+'개')
+  $('#makeStar').hidden=!own||done
+  $('#makeStar').disabled=busy
+  $('#schedule').hidden=!own||!readSetting(row.id,'date')
+  $('#shareWish').hidden=!canShare(row)
+  $('#manage').hidden=row.id===pendingId
+  $('#manage').textContent=own?'삭제':'신고'
+  $('#manage').disabled=busy
+}
+async function wishAction(action){
+  const id=selected
+  const row=rows.find(r=>r.id===id)
+  if(!row||acting.has(id)||id===pendingId||row.fulfilled_at)return
+  const star=action==='fulfill'
+  if(mine.has(id)!==star)return
+  acting.add(id)
+  updateControls()
+  try{
+    let result
+    if(!demo)result=await sendAction(id,action)
+    else{
+      result={id,lights:(row.lights||0)+(star?0:1),fulfilled_at:star?new Date().toISOString():null}
+      if(!writeSetting(id,'effect',JSON.stringify(result)))throw Error('storage')
+    }
+    if(!star)writeSetting(id,'sent','1')
+    applyChange(result)
+    if(selected===id){
+      if(star){pick();view.fulfill(id)}
+      else view.support(id)
+      chime(star ? .86 : 1.2)
+    }
+    notice(star?'소원이 별이 되었어요.':'이 소원에 빛을 보탰어요.')
+  }catch{notice('저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.')}
+  finally{acting.delete(id);updateControls()}
+}
+function wishLink(id){
+  const link=new URL(demo?'/demo':'/',location.href)
+  link.searchParams.set('lantern',id)
+  return link.href
+}
+function canShare(row){
+  return !!row&&mine.has(row.id)&&row.id!==pendingId&&!privateNotes.has(row.id)&&(!demo||!!row.wish)
+}
+function setupShare(){
+  const sheet=$('#shareSheet'),input=$('#wishUrl')
+  let target
+  const valid=()=>sheet.open&&target?.id===selected&&canShare(target)
+  $('#shareWish').onclick=()=>{
+    target=rows.find(row=>row.id===selected)
+    if(!canShare(target))return
+    sheet.querySelector('p').textContent=demo?'미리보기에서는 내 소원 문구만 공유해요.':'링크를 열면 내 연등의 공개된 소원이 보여요.'
+    input.value=demo?target.wish:wishLink(target.id)
+    input.setAttribute('aria-label',demo?'소원 문구':'연등 주소')
+    $('#copyLink').textContent=demo?'문구 복사':'링크 복사'
+    $('#sendLink').hidden=typeof navigator.share!=='function'
+    sheet.showModal()
+  }
+  $('#copyLink').onclick=async()=>{
+    if(!valid())return
+    try{
+      await navigator.clipboard.writeText(input.value)
+      sheet.close();notice(demo?'소원 문구를 복사했어요.':'연등 링크를 복사했어요.')
+    }catch{input.select();sheet.querySelector('p').textContent='선택한 내용을 직접 복사해 주세요.'}
+  }
+  $('#sendLink').onclick=async()=>{
+    if(!valid())return
+    try{
+      const payload=demo?{text:target.wish}:{url:wishLink(target.id),text:target.fulfilled_at?'별이 된 내 소원을 만나 보세요.':'내 연등에 빛을 보태 주세요.'}
+      await navigator.share({title:'소원의 하늘',...payload})
+      sheet.close()
+    }catch(e){if(e.name!=='AbortError')sheet.querySelector('p').textContent='내용을 복사해 공유해 주세요.'}
+  }
+}
+function futureDate(months,days,now=new Date()){
+  const date=new Date(koreaDate.format(now)+'T00:00:00Z')
+  const day=date.getUTCDate()
+  date.setUTCDate(1)
+  date.setUTCMonth(date.getUTCMonth()+months+1,0)
+  date.setUTCDate(Math.min(day,date.getUTCDate())+days)
+  return date.toISOString().slice(0,10)
+}
+function showDue(){
+  const today=koreaDate.format(new Date())
+  const target=myRows().find(row=>{
+    const date=readSetting(row.id,'date')
+    return date&&date<=today
+  })
+  const button=$('#dueWish')
+  button.hidden=!target
+  if(!target)return
+  button.textContent='다시 볼 소원이 있어요 ›'
+  button.onclick=()=>{
+    writeSetting(target.id,'date',null)
+    pick(target.id,true);showDue()
+  }
+}
+function calendar(id,date){
+  const stamp=new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z'
+  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Lotus Lantern//Sky//KO',
+    'BEGIN:VEVENT','UID:lantern-'+id+'-'+date+'@'+location.hostname,'DTSTAMP:'+stamp,
+    'DTSTART;VALUE=DATE:'+date.replaceAll('-',''),'SUMMARY:소원의 하늘 · 내 연등 다시 보기',
+    'URL:'+wishLink(id),'DESCRIPTION:'+wishLink(id),'END:VEVENT','END:VCALENDAR','']
+  return lines.join('\r\n')
+}
+let draftDate=''
+function setDraftDate(date){
+  draftDate=date
+  $('#draftDate').textContent=date?date.replaceAll('-','. '):'지정 안 함'
+  $('#chooseDate').classList.toggle('scheduled',!!date)
+}
+function setupDates(){
+  const sheet=$('#dateSheet'),input=$('#returnDate'),schedule=$('#scheduleSheet')
+  if(demo){
+    $('#dateHint').textContent='미리보기에서 정한 날짜는 이 탭에서만 유지돼요.'
+    $('#exportDate').hidden=true
+  }
+  $('#chooseDate').onclick=()=>{
+    input.min=futureDate(0,1)
+    input.value=draftDate||futureDate(1,0)
+    $('#clearDate').hidden=!draftDate
+    sheet.showModal()
+  }
+  for(const button of sheet.querySelectorAll('[data-days],[data-months]')){
+    button.onclick=()=>{input.value=futureDate(Number(button.dataset.months||0),Number(button.dataset.days||0))}
+  }
+  $('#clearDate').onclick=()=>{setDraftDate('');sheet.close()}
+  $('#saveDate').onclick=()=>{
+    input.min=futureDate(0,1)
+    if(!input.reportValidity())return
+    setDraftDate(input.value)
+    sheet.close()
+  }
+  const savedDate=()=>mine.has(selected)&&readSetting(selected,'date')
+  $('#schedule').onclick=()=>{
+    const date=savedDate()
+    if(!date)return
+    $('#scheduledDate').textContent=date+'에 다시 만나요.'
+    $('#dateError').textContent=''
+    schedule.showModal()
+  }
+  $('#cancelDate').onclick=()=>{
+    if(!savedDate())return
+    if(!writeSetting(selected,'date',null)){
+      $('#dateError').textContent='예약을 해제하지 못했어요.'
+      return
+    }
+    schedule.close();showDue();updateControls()
+    notice('예약을 해제했어요.')
+  }
+  $('#exportDate').onclick=()=>{
+    const date=savedDate()
+    if(!date||demo)return
+    const link=document.createElement('a')
+    link.href=URL.createObjectURL(new Blob([calendar(selected,date)],{type:'text/calendar;charset=utf-8'}))
+    link.download='lantern-'+date+'.ics'
+    link.click()
+    setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+    schedule.close()
+  }
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)showDue()})
+}
+
+let music,bell,soundOn=false
+function chime(rate=1){
+  if(!soundOn||document.hidden)return
+  bell.currentTime=0
+  bell.playbackRate=rate
+  bell.play().catch(()=>{})
+}
+function setupSound(){
+  const button=$('#sound')
+  function setSound(on){
+    soundOn=on
+    button.setAttribute('aria-pressed',String(on))
+    button.title=on?'소리 끄기':'소리 켜기'
+    if(!on||document.hidden){music?.pause();bell?.pause();return}
+    if(!music){
+      music=new Audio('/garden/sky.mp3')
+      music.loop=true;music.volume=.32
+      bell=new Audio('/garden/chime.mp3');bell.volume=.48
+    }
+    music.play().catch(e=>{
+      if(e.name==='AbortError')return
+      setSound(false);notice('소리를 재생할 수 없어요.')
+    })
+  }
+  button.onclick=()=>{setSound(!soundOn);chime()}
+  document.addEventListener('visibilitychange',()=>setSound(soundOn))
+}
+function saveDemo(exclude){
+  const saved=myRows().filter(r=>r.id!==exclude).map(({id,color,nickname,created_at,wish})=>({id,color,nickname,created_at,wish:wish||''}))
+  sessionStorage.setItem(key,JSON.stringify(saved))
+}
+const removed=new Set()
+function removeWish(id){
+  if(!Number.isSafeInteger(id)||id===pendingId)return
+  removed.add(id)
+  if(!rows.some(row=>row.id===id))return
+  if(selected===id){
+    for(const sheet of document.querySelectorAll('dialog.sheet[open]'))sheet.close()
+    pick()
+  }
+  rows=rows.filter(r=>r.id!==id)
+  mine.delete(id);privateNotes.delete(id)
+  for(const name of ['date','effect','sent'])writeSetting(id,name,null)
+  if(!cloud&&!demo){
+    try{
+      localStorage.removeItem(key+':'+id)
+      if(Number(localStorage.getItem(key))===id)localStorage.removeItem(key)
+    }catch{}
+  }
+  page=selected?Math.floor(rows.findIndex(row=>row.id===selected)/pageSize):Math.min(page,lastPage())
+  refresh();showDue()
+  if($('#collection').open)$('#collection').close()
+}
+async function sendAction(id,action){
+  if(cloud)return cloud.act(id,action)
+  const response=await fetch('/api/lanterns',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({actor:localActor(),id,action}),signal:AbortSignal.timeout(12000)})
+  if(!response.ok)throw Error('action')
+  return response.json()
+}
+function setupModeration(){
+  const sheet=$('#manageSheet'),confirm=$('#confirmManage'),reason=$('#reportReason')
+  let id,own
+  $('#manage').onclick=()=>{
+    if(!selected||selected===pendingId||acting.has(selected)||confirm.disabled)return
+    id=selected;own=mine.has(id)
+    sheet.classList.toggle('removing',own)
+    $('#manageTitle').textContent=own?'연등을 삭제할까요?':'연등 신고'
+    $('#manageInfo').textContent=own?'소원과 보탠 빛이 하늘에서 사라져요. 삭제한 연등은 복구할 수 없어요.':
+      demo?'체험판에서는 이 탭에서만 연등이 숨겨져요.':'이 브라우저에서 연등을 숨기고 운영자에게 신고 사유를 전달해요.'
+    reason.hidden=own||demo;reason.value=demo?'other':''
+    confirm.textContent=own?'삭제하기':demo?'숨기기':'신고하기'
+    $('#manageError').textContent=''
+    sheet.showModal()
+  }
+  $('#abortManage').onclick=()=>sheet.close()
+  confirm.onclick=async()=>{
+    if(confirm.disabled||!sheet.open||selected!==id||mine.has(id)!==own)return
+    if(!own&&!reason.value){$('#manageError').textContent='신고 사유를 선택해 주세요.';reason.focus();return}
+    const action=own?'delete':reason.value
+    confirm.disabled=true;acting.add(id)
+    try{
+      if(!demo)await sendAction(id,action)
+      else if(own)saveDemo(id)
+      const hidden=own||writeSetting(id,'hidden','1')
+      removeWish(id)
+      sheet.close()
+      notice(own?'연등을 삭제했어요.':!hidden?'이 화면에서만 숨겼어요.':demo?'연등을 숨겼어요.':'신고를 접수하고 연등을 숨겼어요.')
+    }catch{
+      const message=own?'삭제하지 못했어요. 다시 시도해 주세요.':'신고하지 못했어요. 다시 시도해 주세요.'
+      if(sheet.open)$('#manageError').textContent=message
+      else notice(message)
+    }finally{acting.delete(id);confirm.disabled=false;updateControls()}
+  }
+}
+
+function setupActions(){
+  $('#about').onclick=()=>$('#aboutSheet').showModal()
+  setupModeration()
+  for(const sheet of document.querySelectorAll('dialog.sheet')){
+    sheet.querySelector('.row button').onclick=()=>sheet.close()
+  }
+  // Opening an action during launch must keep that lantern in focus.
+  $('#wishActions').addEventListener('click',()=>{
+    const row=rows.find(r=>r.id===selected)
+    if(row)view.select(row.id,note(row))
+  },true)
+  $('#support').onclick=()=>wishAction('support')
+  $('#makeStar').onclick=()=>$('#starSheet').showModal()
+  $('#confirmStar').onclick=()=>{$('#starSheet').close();wishAction('fulfill')}
+  setupShare();setupDates();setupSound()
+}
+
 function boot(){
-  const background=()=>{paintSky($('#night'),false);paintSky($('#day'),true)}
+  let dayReady=false
+  const background=()=>{
+    paintSky($('#night'),false)
+    dayReady=document.body.classList.contains('day')
+    if(dayReady)paintSky($('#day'),true)
+  }
   background()
   let resizeTimer
   window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(background,160)})
   try{ view=LanternEditor.createSky($('#space'),pick) }
-  catch(e){console.error(e);notice('3D 화면을 보려면 WebGL 2가 지원되는 브라우저에서 열어 주세요.',0);$('#write').disabled=true;return}
+  catch(e){document.body.classList.remove('opening');$('#intro').remove();console.error(e);notice('3D 화면을 보려면 WebGL 2가 지원되는 브라우저에서 열어 주세요.',0);$('#write').disabled=true;return}
   for(let i=0;i<names.length;i++){
     const b=document.createElement('button')
     b.type='button';b.setAttribute('aria-label',names[i]);b.title=names[i]
     b.style.setProperty('--c',LanternEditor.swatches[i]);b.onclick=()=>choose(i)
     $('.colors').append(b)
   }
-  setupEditor();choose(0);refresh()
+  setupActions();setupEditor();choose(0);refresh();introduce()
   const theme=day=>{
+    if(day&&!dayReady){paintSky($('#day'),true);dayReady=true}
     document.body.classList.toggle('day',day)
     $('#dayBtn').setAttribute('aria-pressed',day)
     $('#nightBtn').setAttribute('aria-pressed',!day)
@@ -422,7 +816,13 @@ function boot(){
   $('#dayBtn').onclick=()=>theme(true)
   $('#nightBtn').onclick=()=>theme(false)
   $('#pulse').onclick=()=>view.pulse()
-  $('#home').onclick=()=>view.reset()
+  function setDance(enabled){
+    $('#dance').setAttribute('aria-pressed',String(enabled))
+    $('#dance span').textContent=enabled?'춤 멈추기':'연등의 춤'
+    view.dance(enabled)
+  }
+  $('#dance').onclick=()=>setDance($('#dance').getAttribute('aria-pressed')!=='true')
+  $('#home').onclick=()=>{setDance(false);view.reset()}
   $('#guide').onclick=()=>move(1)
   $('#prev').onclick=()=>move(-1)
   $('#next').onclick=()=>move(1)
@@ -439,7 +839,11 @@ function boot(){
     $('#toggle').setAttribute('aria-label',$('#toggle').title)
   }
   window.addEventListener('keydown',e=>{
-    if($('#compose').open||$('#collection').open)return
+    if(document.body.classList.contains('opening')){
+      if(e.key==='Escape')$('#skipIntro').click()
+      return
+    }
+    if($('dialog[open]'))return
     if(e.key==='Escape'){
       if(document.body.classList.contains('clean'))$('#toggle').click()
       else pick()
@@ -448,11 +852,13 @@ function boot(){
     if(e.key==='ArrowRight')move(1)
   })
   if(demo){
-    samples()
+    samples();openRequestedWish()
     $('#status').textContent='미리보기'
   }else{
     startShared()
     window.addEventListener('storage',e=>{
+      if(e.key?.startsWith(key+'-hidden-')&&e.newValue)removeWish(Number(e.key.slice((key+'-hidden-').length)))
+      if(e.key?.startsWith(key+'-date-')){showDue();updateControls()}
       if(cloud)return
       if(e.key!==null&&e.key!==key&&!e.key.startsWith(key+':'))return
       mine.clear();restoreMine()

@@ -8,7 +8,6 @@ const paths = {
   flower:
     'M12 19C7 15 7 9 12 3C17 9 17 15 12 19ZM12 19Q2 18 2 7Q6 8 8.5 11M12 19Q22 18 22 7Q18 8 15.5 11M3 17Q6 23 12 19Q18 23 21 17',
   download: 'M12 3V15 M7 10L12 15L17 10 M4 16V20H20V16',
-  wind: 'M2 8H10a3 3 0 1 0-3-3M3 12h16a3 3 0 1 0-3-3M5 16h9a3 3 0 1 1-3 3',
   pause: 'M8 5v14M16 5v14',
   play: 'M7 4l12 8-12 8Z',
   reset: 'M4 11a8 8 0 1 1 1 5M4 5v6h6',
@@ -54,8 +53,7 @@ export default function Page() {
     dialog = useRef(null)
   const [color, setColor] = useState(0),
     [wish, setWish] = useState('모두의 평안')
-  const [wind, setWind] = useState(1),
-    [paused, pause] = useState(false)
+  const [paused, pause] = useState(false)
   const [hidden, hide] = useState(false),
     [ready, readySet] = useState(false)
   const [draft, edit] = useState(''),
@@ -68,7 +66,6 @@ export default function Page() {
         color: 0,
         wish: '모두의 평안',
         paused: false,
-        wind: 1,
       })
       view.current = active
       readySet(true)
@@ -88,8 +85,8 @@ export default function Page() {
     }
   }, [])
   useEffect(() => {
-    view.current?.set({ wind, color, wish, paused })
-  }, [wind, color, wish, paused])
+    view.current?.set({ color, wish, paused })
+  }, [color, wish, paused])
   async function save() {
     saveSet(true)
     try {
@@ -163,18 +160,6 @@ export default function Page() {
               ))}
             </div>
             <div className="motion">
-              <label title="바람 세기">
-                <Icon id="wind" />
-                <input
-                  type="range"
-                  aria-label="바람 세기"
-                  min="0"
-                  max="2"
-                  step=".05"
-                  value={wind}
-                  onChange={(e) => setWind(+e.target.value)}
-                />
-              </label>
               <Tool
                 id={paused ? 'play' : 'pause'}
                 label={paused ? '재생' : '일시 정지'}
