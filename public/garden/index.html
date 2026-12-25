@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>소원의 하늘 · 연등 밝히기</title>
+<link rel="stylesheet" href="./garden.css">
+</head>
+<body>
+<canvas id="night" aria-hidden="true"></canvas><canvas id="day" aria-hidden="true"></canvas>
+<canvas id="light" aria-hidden="true"></canvas>
+<canvas id="space" aria-label="연등이 떠 있는 하늘. 드래그로 이동하고 휠이나 두 손가락으로 확대하세요. 방향키로 연등을 선택할 수 있어요."></canvas>
+<div id="shade"></div>
+<header>
+  <div class="signature">
+    <svg width="43" height="43" viewBox="0 0 42 42" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" aria-hidden="true"><path d="M21 31Q7 20 21 5Q35 20 21 31ZM21 31Q4 30 4 12Q11 13 15 18M21 31Q38 30 38 12Q31 13 27 18M4 26Q4 35 21 34Q38 35 38 26M15 38H27"/><circle cx="21" cy="20" r="1.7" fill="currentColor"/></svg>
+    <div><h1>소원의 하늘</h1><div class="count"><span id="status">연결 중</span> · 연등 <span id="total">0</span>개</div></div>
+  </div>
+  <div class="upper">
+    <div class="pill" role="group" aria-label="하늘 선택">
+      <button id="nightBtn" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/></svg>밤</button>
+      <button id="dayBtn" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.3"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4L19 5"/></svg>낮</button>
+    </div>
+    <button class="round" id="toggle" title="화면 가득 보기" aria-label="화면 가득 보기"><svg viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/></svg></button>
+  </div>
+</header>
+<div id="empty" hidden><h2>첫 번째 연등을 띄워 보세요</h2><p>여러분의 소원이 이 하늘에 모여요.</p></div>
+<aside class="browse">
+  <a href="/studio" id="return" hidden>편집실</a>
+  <button class="round" id="pulse" aria-label="바람 보내기" title="바람 보내기"><svg viewBox="0 0 24 24"><path d="M3 8h10a3 3 0 1 0-3-3M3 12h16a3 3 0 1 0-3-3M4 16h9a3 3 0 1 1-3 3"/></svg></button>
+  <button class="round" id="home" aria-label="원래 시점으로" title="원래 시점으로"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/></svg></button>
+</aside>
+<div id="pages" class="pill browse" hidden><button id="older" aria-label="이전 하늘">‹</button><span id="page"></span><button id="newer" aria-label="다음 하늘">›</button></div>
+<footer>
+  <div class="browse">
+    <div class="actions"><button id="mine" class="pill" hidden>내 연등</button>
+      <button id="write" class="primary"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>연등 밝히기</button>
+    </div>
+    <button id="guide">연등을 눌러 소원을 읽어 보세요</button>
+  </div>
+  <div id="reading">
+    <div class="pill">
+      <button id="prev" aria-label="이전 연등"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+      <button id="enlarge">글귀 확대</button><button id="dismiss">전체 보기</button>
+      <button id="next" aria-label="다음 연등"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+    </div>
+    <div id="which" aria-live="polite"><span id="caption"></span><button id="reopen" hidden>목록</button></div>
+  </div>
+</footer>
+<div id="notice" role="status" hidden></div>
+<dialog id="collection" aria-labelledby="collectionTitle">
+  <div class="row"><h2 id="collectionTitle">내 연등</h2><button id="hideList" type="button" aria-label="목록 닫기">×</button></div>
+  <div id="entries"></div>
+</dialog>
+<dialog id="compose" aria-labelledby="label">
+  <div class="studio">
+  <section class="stage" aria-label="연등 미리보기">
+    <canvas id="single" aria-label="소원 종이가 달린 연꽃등 3D 미리보기"></canvas>
+    <div class="tools">
+      <button type="button" id="reset" title="시점 초기화" aria-label="시점 초기화"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 1 5M4 5v6h6"/></svg></button>
+      <button type="button" id="pause" aria-label="일시 정지" title="일시 정지"><svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg></button>
+      <button type="button" id="glb" title="GLB 저장" aria-label="GLB 저장"><svg viewBox="0 0 24 24"><path d="M12 3V15 M7 10L12 15L17 10 M4 16V20H20V16"/></svg></button>
+    </div>
+    <small id="moveHint">드래그로 회전 · 휠 또는 두 손가락으로 확대</small>
+  </section>
+  <form id="form">
+    <div class="row"><h2 id="label">나의 연등</h2><button id="close" type="button" aria-label="닫기">×</button></div>
+    <p id="destination">꽃잎 색을 고르고 종이에 소원을 적어 보세요.</p>
+    <div class="row option"><span>꽃잎 색</span><output id="tone"></output></div>
+    <div class="colors" role="group" aria-label="연등 색"></div>
+    <div class="wind"><label for="breeze">바람 세기</label><input id="breeze" type="range" min="0" max="2" value="1" step=".05"></div>
+    <div class="row"><label for="wish">소원 <small>선택</small></label><small id="chars">0 / 18</small></div>
+    <input id="wish" maxlength="18" placeholder="열여덟 자 안에 마음을 담아 보세요" autocomplete="off">
+    <label class="check"><input type="checkbox" id="share">소원 문구도 모두에게 공개하기</label>
+    <small id="privacy">선택하지 않으면 연등 색만 서버에 저장돼요.</small>
+    <div id="warning" role="alert"></div>
+    <button id="post" class="primary">하늘에 띄우기</button>
+  </form>
+  </div>
+</dialog>
+<script src="./model.js"></script>
+<script src="./editor.js"></script>
+<script src="./garden.js"></script>
+</body></html>

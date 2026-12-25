@@ -1,0 +1,31 @@
+{
+  "name": "lotus-lantern",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --webpack",
+    "build": "next build --webpack",
+    "start": "next start",
+    "model": "node scripts/export.mjs",
+    "check": "node scripts/check.mjs",
+    "garden": "node scripts/garden.mjs",
+    "test:garden": "node scripts/test-garden.mjs",
+    "build:editor": "sh scripts/build-editor.sh",
+    "preview": "npm run build:editor && node scripts/preview.mjs",
+    "prebuild": "npm run build:editor"
+  },
+  "dependencies": {
+    "next": "16.2.9",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "three": "0.158.0"
+  },
+  "devDependencies": {
+    "sharp": "0.34.5",
+    "esbuild": "0.28.1"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  }
+}

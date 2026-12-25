@@ -1,0 +1,321 @@
+'use strict'
+const $=s=>document.querySelector(s)
+const demo=location.protocol==='file:' || new URLSearchParams(location.search).has('demo')
+const key=demo?'garden-preview':'garden-live'
+const names=['연분홍','주홍','금빛','옥빛','연보라','백련']
+let rows=[],color=0,view,selected=0,mineOnly=false,posting=false,timer,token,oldPayload
+const privateNotes=new Map()
+const mine=new Set()
+const myRows=()=>rows.filter(r=>mine.has(r.id))
+const note=row=>row.wish||privateNotes.get(row.id)||'마음에 간직한 소원'
+
+function restoreMine(){
+  try{
+    if(demo){
+      const entries=JSON.parse(sessionStorage.getItem(key)||'[]')
+      if(!Array.isArray(entries))return
+      for(const item of entries){
+        if(!item||!Number.isInteger(item.color)||!names[item.color]||
+            typeof item.wish!=='string'||item.wish.length>18)continue
+        const id=rows.length+1
+        rows.push({id,color:item.color,wish:item.wish})
+        mine.add(id)
+      }
+    }else{
+      // Existing installations have a single last ID. New IDs use independent
+      // keys so two tabs submitting at the same time cannot overwrite each other.
+      const last=Number(localStorage.getItem(key))
+      if(Number.isSafeInteger(last)&&last>0)mine.add(last)
+      for(const name of Object.keys(localStorage)){
+        if(!name.startsWith(key+':'))continue
+        const id=Number(name.slice(key.length+1))
+        if(Number.isSafeInteger(id)&&id>0)mine.add(id)
+      }
+    }
+  }catch{} // Storage may be unavailable in private browsing.
+}
+function remember(entry){
+  mine.add(entry.id)
+  try{
+    if(demo){
+      const saved=myRows().map(r=>({color:r.color,wish:r.wish||privateNotes.get(r.id)||''}))
+      sessionStorage.setItem(key,JSON.stringify(saved))
+    }else localStorage.setItem(key+':'+entry.id,'1')
+    return true
+  }catch{return false}
+}
+function updateControls(){
+  const own=myRows()
+  const count=own.length
+  $('#mine').hidden=!count
+  $('#mine').textContent='내 연등 '+count+'개'
+  $('#reopen').hidden=!mine.has(selected)||count<2
+  $('#prev').hidden=$('#next').hidden=(mineOnly?count:rows.length)<2
+  if(!selected)return
+  const row=rows.find(r=>r.id===selected)
+  if(!row)return
+  const index=own.findIndex(r=>r.id===selected)
+  const label=index<0?'':mineOnly?'내 연등 '+(index+1)+' / '+count+' · ':'내 연등 · '
+  $('#caption').textContent=label+names[row.color]+' 연등 · '+selected+'번째 소원'
+}
+function showMine(){
+  const own=myRows().reverse()
+  if(own.length===1){pick(own[0].id,true);return}
+  if(!own.length)return
+  const dialog=$('#collection')
+  $('#collectionTitle').textContent='내 연등 '+own.length+'개'
+  const list=$('#entries')
+  list.replaceChildren()
+  for(const row of own){
+    const item=document.createElement('button')
+    const label=document.createElement('span')
+    label.textContent=note(row)
+    const detail=document.createElement('small')
+    detail.textContent=names[row.color]+' 연등 · '+row.id+'번째 소원'
+    item.style.setProperty('--tone',LanternEditor.swatches[row.color])
+    if(row.id===selected)item.setAttribute('aria-current','true')
+    item.append(label,detail)
+    item.onclick=()=>{dialog.close();pick(row.id,true)}
+    list.append(item)
+  }
+  if(!dialog.open)dialog.showModal()
+  list.scrollTop=0
+  list.querySelector('[aria-current]')?.scrollIntoView({block:'nearest'})
+}
+function notice(s,delay=3500){
+  clearTimeout(timer)
+  $('#notice').textContent=s;$('#notice').hidden=false
+  if(delay)timer=setTimeout(()=>$('#notice').hidden=true,delay)
+}
+const pageSize=64
+let page=0, enlarged=false
+const lastPage=()=>Math.max(0,Math.ceil(rows.length/pageSize)-1)
+function refresh(animate=false){
+  $('#total').textContent=rows.length.toLocaleString('ko-KR')
+  updateControls()
+  $('#guide').hidden=$('#pulse').hidden=$('#home').hidden=!rows.length
+  $('#empty').hidden=rows.length>0||!initialized
+  $('#pages').hidden=lastPage()===0
+  $('#page').textContent=(page+1)+' / '+(lastPage()+1)
+  view.set(rows.slice(page*pageSize,(page+1)*pageSize),animate)
+}
+function goTo(index){
+  page=(index+lastPage()+1)%(lastPage()+1)
+  view.reset();refresh()
+}
+function zoom(value){
+  enlarged=value
+  view.enlarge(value)
+  $('#enlarge').textContent=value?'글귀 축소':'글귀 확대'
+}
+function pick(id,onlyMine=false){
+  const index=rows.findIndex(e=>e.id===id)
+  const row=rows[index]
+  if(row && Math.floor(index/pageSize)!==page)goTo(Math.floor(index/pageSize))
+  selected=row?.id??0
+  mineOnly=onlyMine&&mine.has(selected)
+  const message=row?note(row):''
+  view.select(selected,message)
+  zoom(false)
+  document.body.classList.toggle('reading',!!row)
+  updateControls()
+  $('#space').setAttribute('aria-label',row?message:'연등이 떠 있는 하늘. 방향키로 연등을 선택할 수 있어요.')
+}
+function move(dir){
+  const group=mineOnly?myRows():rows
+  if(!group.length)return
+  const i=selected?group.findIndex(r=>r.id===selected)+dir:page*pageSize
+  pick(group[(i+group.length)%group.length].id,mineOnly)
+}
+function choose(i){
+  color=i
+  $('#tone').textContent=names[i]
+  $('.stage').style.setProperty('--petal',LanternEditor.swatches[i])
+  updatePreview()
+  Array.from($('.colors').children).forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
+}
+function samples(n){
+  const wishes=['당신의 봄이 길기를','가족 모두 건강하길','올해는 꼭 합격하기','매일 한 번 더 웃기','좋은 인연을 만나길','친구의 새 출발을 응원해','다시 함께 걷는 날까지','우리 집 고양이 오래오래 건강하길','어제보다 조금 더 용감해지길','보고 싶은 사람을 만나는 한 해','부모님의 평안','소중한 오늘을 기억하기']
+  const tones=[0,3,2,1,4,5,0,1,2,4,3,2,0]
+  rows=Array.from({length:n},(_,i)=>({id:i+1,color:tones[i%tones.length],wish:wishes[i%wishes.length]}))
+  restoreMine();initialized=true;refresh()
+}
+function privacy(){
+  $('#privacy').textContent=demo?'체험용 연등과 문구는 이 탭을 닫을 때까지 남아요.':$('#share').checked?'문구가 공개 저장돼요. 개인 정보는 적지 마세요.':'색만 공유해요. 비공개 문구는 이 화면을 떠나면 사라져요.'
+}
+let queue=Promise.resolve(),initialized=false
+function sync(){
+  // Serialize reads so a POST racing a background refresh cannot skip a row.
+  queue=queue.catch(()=>{}).then(async()=>{
+    let batch
+    do{
+      const after=rows.at(-1)?.id??0
+      const response=await fetch('/api/lanterns?after='+after,{cache:'no-store',signal:AbortSignal.timeout(9000)})
+      if(!response.ok)throw Error('read')
+      batch=await response.json()
+      if(!Array.isArray(batch))throw Error('data')
+      if(batch.length){
+        const following=!selected && page===lastPage()
+        rows.push(...batch)
+        if(following)page=lastPage()
+        refresh(initialized)
+      }
+    }while(batch.length===500)
+    initialized=true
+    $('#empty').hidden=rows.length>0
+    $('#status').textContent='함께 보는 중';$('#status').className='live'
+  }).catch(e=>{
+    $('#status').textContent='재연결 중';$('#status').className='';throw e
+  })
+  return queue
+}
+async function poll(){
+  try{if(!document.hidden)await sync()}catch{}finally{setTimeout(poll,3000)}
+}
+async function submit(event){
+  event.preventDefault()
+  if(posting)return
+  const wish=$('#wish').value.trim(),share=$('#share').checked&&!!wish
+  const payload=JSON.stringify({color,share,wish:share?wish:null})
+  if(!token||payload!==oldPayload){
+    token=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('')
+    oldPayload=payload
+  }
+  posting=true;$('#form').inert=true;$('#post').disabled=true;$('#warning').textContent=''
+  try{
+    let entry
+    if(demo){
+      entry={...JSON.parse(payload),id:rows.length+1}
+      rows.push(entry);refresh(true)
+    }else{
+      const response=await fetch('/api/lanterns',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...JSON.parse(payload),token}),signal:AbortSignal.timeout(10000)})
+      if(!response.ok)throw Error('post')
+      entry=await response.json()
+    }
+    if(!share && wish)privateNotes.set(entry.id,wish)
+    const saved=remember(entry)
+    if(!demo)await sync()
+    token=null
+    $('#compose').close();$('#share').checked=false;$('#wish').value=''
+    refresh();pick(entry.id,true)
+    notice(saved?'하늘에 연등을 띄웠어요.':'연등을 띄웠지만 이 브라우저에 목록을 저장하지 못했어요.',saved?1700:4000)
+  }catch{
+    $('#warning').textContent='저장을 확인할 수 없어요. 연결 후 다시 눌러 주세요.'
+  }finally{posting=false;$('#form').inert=false;$('#post').disabled=false}
+}
+let preview=null,paused=matchMedia('(prefers-reduced-motion:reduce)').matches
+function settings(){
+  return {color,wish:$('#wish').value,wind:Number($('#breeze').value),paused}
+}
+function updatePreview(){
+  const info=settings()
+  $('#chars').textContent=info.wish.length+' / 18'
+  preview?.set(info)
+}
+function playState(){
+  const button=$('#pause')
+  button.title=paused?'재생':'일시 정지'
+  button.setAttribute('aria-label',button.title)
+  button.querySelector('path').setAttribute('d',paused?'M7 4l12 8-12 8Z':'M9 5v14M15 5v14')
+  updatePreview()
+}
+function setupEditor(){
+  $('#compose').oncancel=e=>{if(posting)e.preventDefault()}
+  $('#wish').oninput=updatePreview
+  $('#breeze').oninput=updatePreview
+  $('#reset').onclick=()=>preview?.reset()
+  $('#pause').onclick=()=>{paused=!paused;playState()}
+  $('#glb').onclick=async()=>{
+    if(!preview)return
+    $('#glb').disabled=true
+    try{await preview.save()}
+    catch{ $('#warning').textContent='연등 파일을 저장할 수 없어요.' }
+    finally{$('#glb').disabled=false}
+  }
+  $('#compose').onclose=()=>{
+    preview?.dispose()
+    preview=null
+  }
+}
+function openForm(){
+  pick();privacy();$('#warning').textContent='';$('#compose').showModal()
+  playState()
+  try{
+    preview=LanternEditor.open($('#single'),settings())
+  }catch(error){
+    console.error(error)
+    $('#warning').textContent='연등 미리보기를 열지 못했어요. 창을 닫고 다시 열어 주세요.'
+  }
+}
+function boot(){
+  const background=()=>{paintSky($('#night'),false);paintSky($('#day'),true)}
+  background()
+  let resizeTimer
+  window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(background,160)})
+  try{ view=LanternEditor.createSky($('#space'),pick) }
+  catch(e){console.error(e);notice('3D 화면을 보려면 WebGL 2가 지원되는 브라우저에서 열어 주세요.',0);$('#write').disabled=true;return}
+  for(let i=0;i<names.length;i++){
+    const b=document.createElement('button')
+    b.type='button';b.setAttribute('aria-label',names[i]);b.title=names[i]
+    b.style.setProperty('--c',LanternEditor.swatches[i]);b.onclick=()=>choose(i)
+    $('.colors').append(b)
+  }
+  setupEditor();choose(0);refresh()
+  const theme=day=>{
+    document.body.classList.toggle('day',day)
+    $('#dayBtn').setAttribute('aria-pressed',day)
+    $('#nightBtn').setAttribute('aria-pressed',!day)
+    view.theme(Number(day))
+  }
+  $('#dayBtn').onclick=()=>theme(true)
+  $('#nightBtn').onclick=()=>theme(false)
+  $('#pulse').onclick=()=>view.pulse()
+  $('#home').onclick=()=>view.reset()
+  $('#guide').onclick=()=>move(1)
+  $('#prev').onclick=()=>move(-1)
+  $('#next').onclick=()=>move(1)
+  $('#older').onclick=()=>goTo(page-1)
+  $('#newer').onclick=()=>goTo(page+1)
+  $('#enlarge').onclick=()=>zoom(!enlarged)
+  $('#write').onclick=openForm;$('#close').onclick=()=>$('#compose').close()
+  $('#form').onsubmit=submit;$('#mine').onclick=$('#reopen').onclick=showMine
+  $('#hideList').onclick=()=>$('#collection').close()
+  $('#dismiss').onclick=()=>pick();$('#share').onchange=privacy
+  $('#toggle').onclick=()=>{
+    const clean=document.body.classList.toggle('clean')
+    $('#toggle').title=clean?'도구 보기':'화면 가득 보기'
+    $('#toggle').setAttribute('aria-label',$('#toggle').title)
+  }
+  window.addEventListener('keydown',e=>{
+    if($('#compose').open||$('#collection').open)return
+    if(e.key==='Escape'){
+      if(document.body.classList.contains('clean'))$('#toggle').click()
+      else pick()
+    }
+    if(e.key==='ArrowLeft')move(-1)
+    if(e.key==='ArrowRight')move(1)
+  })
+  if(demo){
+    $('#status').textContent='미리보기'
+    samples(52)
+  }else{
+    restoreMine()
+    window.addEventListener('storage',e=>{
+      if(e.key!==null&&e.key!==key&&!e.key.startsWith(key+':'))return
+      mine.clear();restoreMine()
+      if(!mine.has(selected))mineOnly=false
+      updateControls()
+      if($('#collection').open)$('#collection').close()
+    })
+    poll()
+    if(new URLSearchParams(location.search).get('from')==='studio'){
+      $('#return').hidden=false
+      try{
+        const draft=JSON.parse(sessionStorage.getItem('gardenEditor'))
+        sessionStorage.removeItem('gardenEditor')
+        if(draft){choose(draft.color);$('#wish').value=draft.wish}
+      }catch{}
+    }
+  }
+}
+boot()
