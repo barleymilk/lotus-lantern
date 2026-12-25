@@ -2,6 +2,16 @@
 
 한 사람의 소원이 다른 사람의 연등을 흔드는 참여형 3D 작품입니다. 연등을 건드리면 가까운 등부터 밝아지고, 종이와 꽃잎이 바람에 따라 움직입니다.
 
+## 접속 주소
+
+| 경로 | 화면 |
+| --- | --- |
+| `/` 또는 `/sky` | 함께 연등을 띄우는 소원의 하늘 |
+| `/demo` | 예시 연등 52개가 있는 체험판 |
+| `/studio` | 연등 한 개를 편집하는 작업실 (Next.js) |
+
+기존 `/garden`과 `/garden/index.html` 링크는 쿼리 문자열을 유지한 채 `/`로 이동합니다.
+
 ## 로컬에서 빠르게 실행하기
 
 Node.js 24 이상에서 아래 명령을 실행하세요. 기본 연등 모델과 브라우저용 스크립트가 포함되어 있어 체험판과 로컬 SQLite 모드는 패키지 설치 없이 실행할 수 있습니다.
@@ -12,8 +22,8 @@ cd lotus-lantern
 node scripts/garden.mjs
 ```
 
-- [체험 하늘](http://localhost:3000/garden/index.html?demo)에서 예시 연등 52개를 볼 수 있습니다. 체험용 연등과 문구는 같은 탭에서 새로고침해도 유지되며 탭을 닫으면 사라집니다. 브라우저의 탭 저장소를 사용할 수 있어야 합니다.
-- [공유 하늘](http://localhost:3000/garden/index.html)에서 같은 서버에 접속한 사람들과 연등을 띄울 수 있습니다.
+- [체험 하늘](http://localhost:3000/demo)에서 예시 연등 52개를 볼 수 있습니다. 체험용 연등과 문구는 같은 탭에서 새로고침해도 유지되며 탭을 닫으면 사라집니다. 브라우저의 탭 저장소를 사용할 수 있어야 합니다.
+- [공유 하늘](http://localhost:3000/)에서 같은 서버에 접속한 사람들과 연등을 띄울 수 있습니다.
 - 같은 와이파이의 다른 기기에서 접속하려면 서버를 `HOST=0.0.0.0 PORT=3218 node scripts/garden.mjs`로 시작하고, 컴퓨터의 사설 IP와 포트로 접속합니다. 예를 들어 IP가 192.168.0.12라면 http://192.168.0.12:3218/ 을 엽니다. 같은 네트워크의 기기 간 연결이 허용되어 있어야 합니다.
 
 ## Supabase 공유 모드
@@ -21,7 +31,7 @@ node scripts/garden.mjs
 1. Node.js 24 이상에서 `npm ci`를 실행합니다.
 2. `.env.example`을 `.env.local`로 복사합니다. Supabase 프로젝트 URL을 `NEXT_PUBLIC_SUPABASE_URL`에, 공개용 Publishable key를 `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`에 넣습니다. 두 값은 브라우저에 전달됩니다. 관리자 키와 DB 비밀번호를 사용하지 마세요.
 3. 새 Supabase 프로젝트라면 익명 로그인을 활성화하고 `supabase/migrations`의 SQL을 순서대로 적용합니다. 이미 연결된 프로젝트에 적용한 파일은 재실행하지 않습니다.
-4. `npm run dev`로 실행한 뒤 [공유 하늘](http://localhost:3000/garden/index.html)을 엽니다. 운영 빌드로 테스트하려면 `npm run build` 다음 `npm start`를 실행합니다.
+4. `npm run dev`로 실행한 뒤 [공유 하늘](http://localhost:3000/)을 엽니다. 운영 빌드로 테스트하려면 `npm run build` 다음 `npm start`를 실행합니다.
 
 이 저장소는 main에 새로 올라온 마이그레이션을 Supabase 운영 DB에 자동 반영하도록 설정했습니다. 변경 사항은 새 타임스탬프의 파일로 추가하고 푸시 전 테스트하세요. GitHub의 Supabase 검사 결과에서 반영 여부를 확인할 수 있습니다. 웹 배포는 별도입니다.
 
@@ -29,7 +39,7 @@ node scripts/garden.mjs
 - `public.lanterns`는 연등 번호, 색, 공개된 글, 생성 시각만 포함합니다. 실시간 구독은 이 테이블의 새 연등만 감지합니다. 재연결 시 마지막 번호 이후의 데이터를 다시 조회합니다.
 - `lotus_private.owners`에는 소유자, 중복 등록 방지 값, 비공개 글을 저장합니다. 작성자는 `my_lanterns`와 행 수준 보안(RLS)을 통해 자신의 소원만 읽습니다.
 - 글은 18자까지 허용합니다. 같은 사용자는 새 연등을 3초 간격으로 등록할 수 있습니다. 같은 요청을 재전송해도 연등은 한 번만 등록됩니다.
-- 환경 변수 두 개를 모두 비워 두면 로컬에서는 SQLite를 사용합니다. `node scripts/garden.mjs`는 기본적으로 `.env.local`을 읽지 않습니다. `?demo`는 어떤 설정에서도 DB에 연결하지 않습니다.
+- 환경 변수 두 개를 모두 비워 두면 로컬에서는 SQLite를 사용합니다. `node scripts/garden.mjs`는 기본적으로 `.env.local`을 읽지 않습니다. `/demo`와 `/?demo`는 어떤 설정에서도 DB에 연결하지 않습니다.
 - 공개 운영 전에는 익명 가입의 자동화 방지, 게시물 신고와 삭제 절차를 준비하세요.
 
 ## 작품 조작

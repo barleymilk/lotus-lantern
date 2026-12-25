@@ -1,6 +1,7 @@
 // Optional standalone sky server. No npm installation is required.
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
+import { legacyPaths, skyPaths, skyDocument } from '../lib/routes.mjs'
 import { list, add } from '../lib/board.mjs'
 const files = new Map([['index.html','text/html'],['garden.css','text/css'],['garden.js','text/javascript'],['model.js','text/javascript'],['editor.js','text/javascript'],['cloud.js','text/javascript']])
 const port = Number(process.env.PORT || 3000)
@@ -14,9 +15,13 @@ createServer(async (req,res)=>{
       res.writeHead(response.status,Object.fromEntries(response.headers))
       return res.end(Buffer.from(await response.arrayBuffer()))
     }
-    if(url.pathname==='/') return res.writeHead(302,{location:'/garden/index.html'}).end()
-    const file = url.pathname.slice('/garden/'.length)
-    if(!url.pathname.startsWith('/garden/') || !files.has(file)) return res.writeHead(404).end()
+    const path=url.pathname
+    const clean=path==='/'?path:path.replace(/\/$/,'')
+    if(legacyPaths.includes(clean))return res.writeHead(308,{location:'/'+url.search}).end()
+    if(skyPaths.includes(clean)&&clean!==path)return res.writeHead(308,{location:clean+url.search}).end()
+    const resource=skyPaths.includes(path)?skyDocument:path
+    const file=resource.slice('/garden/'.length)
+    if(!resource.startsWith('/garden/')||!files.has(file))return res.writeHead(404).end()
     const bytes = await readFile(new URL('../public/garden/'+file,import.meta.url))
     res.writeHead(200,{'Content-Type':files.get(file)+'; charset=utf-8'})
     res.end(bytes)

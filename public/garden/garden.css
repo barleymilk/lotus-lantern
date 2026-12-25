@@ -7,6 +7,7 @@ canvas,#shade{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 #space{cursor:grab;touch-action:none;pointer-events:auto}
 #space:active{cursor:grabbing}
 #shade{background:linear-gradient(#06071d57,transparent 19%,transparent 73%,#0a0a2380),radial-gradient(ellipse at center,transparent 57%,#03051730)}
+#night,#day{object-fit:cover;object-position:73% 19.5%}
 #shade,#day{transition:opacity 1s}
 #day,.day #shade{opacity:0}.day #day{opacity:1}
 body.day{color:#182f50;--bg:#f6fcff9c;--line:#ffffff8a;--press:#254267;--text:#fff;--shadow:0 1px 6px #fff9}

@@ -17,6 +17,7 @@ try{
     create publication supabase_realtime;
   `)
   await pg.exec(sql)
+  await pg.exec(readFileSync(new URL('../supabase/migrations/20261225100000_public_wishes.sql',import.meta.url),'utf8'))
   await pg.exec('set role anon')
   await assert.rejects(light(),{code:'42501'})
   await assert.rejects(query('select * from public.my_lanterns()'),{code:'42501'})
@@ -38,5 +39,9 @@ try{
   await pg.exec('reset role; set role anon')
   assert.deepEqual(await query('select id,color,wish from public.lanterns order by id'),[{id:1,color:1,wish:null},{id:2,color:4,wish:'함께'}])
   assert.deepEqual(await query("select tablename from pg_publication_tables where pubname='supabase_realtime'"),[{tablename:'lanterns'}])
+  await pg.exec("reset role; update public.lanterns set created_at=now()-interval '1 minute'")
+  await login(bob)
+  await assert.rejects(light(1,'씨 발',true,'c'),{code:'23514'})
+  await assert.rejects(light(1,'https://spam',true,'d'),{code:'23514'})
   console.log('PASS PostgreSQL migration, anonymous read, owner-only notes, rate limit, retries, public event table')
 }finally{await pg.close()}

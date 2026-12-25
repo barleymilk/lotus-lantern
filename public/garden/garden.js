@@ -1,6 +1,6 @@
 'use strict'
 const $=s=>document.querySelector(s)
-const demo=location.protocol==='file:' || new URLSearchParams(location.search).has('demo')
+const demo=location.protocol==='file:' || location.pathname.toLowerCase()==='/demo' || new URLSearchParams(location.search).has('demo')
 const key=demo?'garden-preview':'garden-live'
 const names=['연분홍','주홍','금빛','옥빛','연보라','백련']
 let rows=[],color=0,view,selected=0,mineOnly=false,posting=false,timer,token,oldPayload
@@ -58,7 +58,7 @@ function updateControls(){
   if(!row)return
   const index=own.findIndex(r=>r.id===selected)
   const label=index<0?'':mineOnly?'내 연등 '+(index+1)+' / '+count+' · ':'내 연등 · '
-  $('#caption').textContent=label+names[row.color]+' 연등 · '+selected+'번째 소원'
+  $('#caption').textContent=label+names[row.color]+' 연등 · '+(selected<0?'기본 소원':selected+'번째 소원')
 }
 function showMine(){
   const own=myRows().reverse()
@@ -136,11 +136,15 @@ function choose(i){
   updatePreview()
   Array.from($('.colors').children).forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
 }
-function samples(n){
-  const wishes=['당신의 봄이 길기를','가족 모두 건강하길','올해는 꼭 합격하기','매일 한 번 더 웃기','좋은 인연을 만나길','친구의 새 출발을 응원해','다시 함께 걷는 날까지','우리 집 고양이 오래오래 건강하길','어제보다 조금 더 용감해지길','보고 싶은 사람을 만나는 한 해','부모님의 평안','소중한 오늘을 기억하기']
+function samples(){
+  const wishes=['당신의 봄이 길기를','가족 모두 건강하길','올해는 꼭 합격하기','매일 한 번 더 웃기','좋은 인연을 만나길','친구의 새 출발을 응원해','다시 함께 걷는 날까지','우리 집 고양이 오래오래 건강하길','어제보다 조금 더 용감해지길','보고 싶은 사람을 만나는 한 해','부모님의 평안','소중한 오늘을 기억하기',
+    '아빠랑 다시 바다 보러 가기','작은 책방을 열고 싶어요','오늘 밤은 푹 잠들기를','먼 곳의 너도 잘 지내길',
+    '엄마랑 둘이 떠나는 첫 여행','동생의 첫 출근을 응원해','올봄엔 꼭 꽃을 피워 주렴','우리가 만든 노래가 들리길',
+    '처음 뛸 마라톤 무사히 완주','할머니와 오래 손잡고 걷기','나에게 조금 더 다정하기','모두 무사히 집에 닿기를']
   const tones=[0,3,2,1,4,5,0,1,2,4,3,2,0]
-  rows=Array.from({length:n},(_,i)=>({id:i+1,color:tones[i%tones.length],wish:wishes[i%wishes.length]}))
-  restoreMine();initialized=true;refresh()
+  rows=Array.from({length:!demo?wishes.length:52},(_,i)=>({id:!demo?-(i+1):i+1,color:tones[i%tones.length],wish:wishes[i%wishes.length]}))
+  if(demo){restoreMine();initialized=true}
+  refresh()
 }
 function privacy(){
   $('#privacy').textContent=demo?'체험용 연등과 문구는 이 탭을 닫을 때까지 남아요.':
@@ -198,7 +202,7 @@ function sync(){
   queue=queue.catch(()=>{}).then(async()=>{
     let batch
     do{
-      const after=rows.at(-1)?.id??0
+      const after=Math.max(0,rows.at(-1)?.id??0)
       const response=await fetch('/api/lanterns?after='+after,{cache:'no-store',signal:AbortSignal.timeout(18000)})
       if(!response.ok)throw Error('read')
       batch=await response.json()
@@ -226,6 +230,10 @@ async function submit(event){
   event.preventDefault()
   if(posting)return
   const wish=$('#wish').value.trim(),share=$('#share').checked&&!!wish
+  if(share&&typeof wish==='string'&&/(https?:\/\/|www\.|시발|씨발|개새끼|병신|좆같|죽어라)/i.test(wish.replace(/\s/g,''))){
+    $('#warning').textContent='공개 소원에서 링크나 부적절한 표현을 지워 주세요.'
+    return
+  }
   const payload=JSON.stringify({color,share,wish:(share||cloud)&&wish?wish:null})
   if(!token||payload!==oldPayload){
     token=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('')
@@ -350,9 +358,9 @@ function boot(){
     if(e.key==='ArrowLeft')move(-1)
     if(e.key==='ArrowRight')move(1)
   })
+  samples()
   if(demo){
     $('#status').textContent='미리보기'
-    samples(52)
   }else{
     startShared()
     window.addEventListener('storage',e=>{

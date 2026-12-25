@@ -1,7 +1,12 @@
 'use strict'
 // Atmospheric backdrops. Generate noise only when the viewport changes.
 function paintSky(canvas,day){
-  const w=canvas.width=Math.min(1800,Math.round(innerWidth*1.28)),h=canvas.height=Math.min(1400,Math.round(innerHeight*1.28))
+  const {clientWidth:vw,clientHeight:vh}=canvas
+  if(!vw||!vh)return
+  // Apply both resolution limits to one scale so the sky keeps its aspect ratio.
+  const scale=Math.min(1.28,1800/vw,1400/vh)
+  const w=canvas.width=Math.max(2,Math.round(vw*scale))
+  const h=canvas.height=Math.max(2,Math.round(vh*scale))
   const ctx=canvas.getContext('2d')
   let state=128
   const rand=()=> (state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296

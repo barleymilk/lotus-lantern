@@ -120,7 +120,7 @@ export default function Page() {
           <div className="topActions">
           <button onClick={() => {
             try { sessionStorage.setItem('gardenEditor', JSON.stringify({ color, wish })) } catch {}
-            window.location.assign('/garden/index.html?from=studio')
+            window.location.assign('/?from=studio')
           }}>소원의 하늘 ↗</button>
           {ready ? (
             <Tool
