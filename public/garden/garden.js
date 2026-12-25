@@ -258,7 +258,7 @@ async function submit(event){
     if(cloud&&!mine.has(entry.id))throw Error('auth')
     token=null
     $('#compose').close();$('#share').checked=false;$('#wish').value=''
-    refresh();pick(entry.id,true)
+    refresh();pick(entry.id,true);view.ignite()
     notice(saved?'하늘에 연등을 띄웠어요.':'연등을 띄웠지만 이 브라우저에 목록을 저장하지 못했어요.',saved?1700:4000)
   }catch(error){
     $('#warning').textContent=error.message==='rate'?'잠시 기다린 뒤 다시 띄워 주세요.':
