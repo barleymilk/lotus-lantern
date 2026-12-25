@@ -3,17 +3,39 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>소원의 하늘 · 연등 밝히기</title>
-<meta name="description" content="소원을 적어 연등을 띄우고, 누군가의 바람에 빛을 보태세요. 이루어진 소원은 같은 하늘에 별로 남아요.">
+<title>소원의 하늘 | 온라인 연등 밝히기</title>
+<meta name="description" content="나만의 3D 연등에 소원을 적어 하늘에 띄워 보세요. 다른 사람의 소원에 빛을 보태고, 이루어진 소원은 별로 남겨 다시 읽을 수 있어요.">
+<meta name="theme-color" content="#15172f">
+<link rel="canonical" href="https://lotus-lantern-psi.vercel.app/">
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48 64x64">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="ko_KR">
-<meta property="og:title" content="소원의 하늘">
+<meta property="og:site_name" content="소원의 하늘">
+<meta property="og:url" content="https://lotus-lantern-psi.vercel.app/">
+<meta property="og:title" content="소원의 하늘 | 온라인 연등 밝히기">
 <meta property="og:description" content="소원을 적어 연등을 띄우고, 누군가의 바람에 빛을 보태세요. 이루어진 소원은 별로 남아요.">
 <meta property="og:image" content="https://lotus-lantern-psi.vercel.app/garden/cover.jpg">
+<meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="초승달이 뜬 밤하늘에 연꽃등이 떠 있는 소원의 하늘">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="소원의 하늘 | 온라인 연등 밝히기">
+<meta name="twitter:description" content="소원을 적어 연등을 띄우고, 누군가의 바람에 빛을 보태세요. 이루어진 소원은 별로 남아요.">
+<meta name="twitter:image" content="https://lotus-lantern-psi.vercel.app/garden/cover.jpg">
+<meta name="twitter:image:alt" content="초승달이 뜬 밤하늘에 연꽃등이 떠 있는 소원의 하늘">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  "name": "소원의 하늘",
+  "url": "https://lotus-lantern-psi.vercel.app/",
+  "inLanguage": "ko-KR",
+  "description": "3D 연등에 소원을 적어 띄우고 서로의 바람을 응원하는 참여형 웹 작품입니다."
+}
+</script>
 <link rel="preload" href="/garden/editor.js" as="script">
 <link rel="stylesheet" href="/garden/garden.css">
 </head>
@@ -141,11 +163,7 @@
   <div class="studio">
   <section class="stage" aria-label="연등 미리보기">
     <canvas id="single" aria-label="소원 종이가 달린 연꽃등 3D 미리보기"></canvas>
-    <div class="tools">
-      <button type="button" id="reset" title="시점 초기화" aria-label="시점 초기화"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 1 5M4 5v6h6"/></svg></button>
-      <button type="button" id="pause" aria-label="일시 정지" title="일시 정지"><svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg></button>
-      <button type="button" id="glb" title="GLB 저장" aria-label="GLB 저장"><svg viewBox="0 0 24 24"><path d="M12 3V15 M7 10L12 15L17 10 M4 16V20H20V16"/></svg></button>
-    </div>
+    <button type="button" id="reset" title="시점 초기화" aria-label="시점 초기화"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 1 5M4 5v6h6"/></svg></button>
     <small id="moveHint">드래그로 회전 · 휠 또는 두 손가락으로 확대</small>
   </section>
   <form id="form">

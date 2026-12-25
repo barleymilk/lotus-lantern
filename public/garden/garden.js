@@ -1,6 +1,13 @@
 'use strict'
 const $=s=>document.querySelector(s)
 const demo=location.protocol==='file:' || location.pathname.toLowerCase()==='/demo' || new URLSearchParams(location.search).has('demo')
+// A bare ?demo flag can bypass the server's query-value header rule.
+if(demo){
+  const robots=document.createElement('meta')
+  robots.name='robots'
+  robots.content='noindex, follow'
+  document.head.append(robots)
+}
 const key=demo?'garden-preview':'garden-live'
 const names=['연분홍','주홍','금빛','옥빛','연보라','백련']
 let nextDemoId=1
@@ -369,21 +376,15 @@ async function submit(event){
     if(!demo)changed()
   }
 }
-let preview=null,paused=matchMedia('(prefers-reduced-motion:reduce)').matches
+let preview=null
+const reducedMotion=matchMedia('(prefers-reduced-motion:reduce)')
 function settings(){
-  return {color,wish:$('#wish').value,paused}
+  return {color,wish:$('#wish').value,paused:reducedMotion.matches}
 }
 function updatePreview(){
   const info=settings()
   $('#chars').textContent=info.wish.length+' / 30'
   preview?.set(info)
-}
-function playState(){
-  const button=$('#pause')
-  button.title=paused?'재생':'일시 정지'
-  button.setAttribute('aria-label',button.title)
-  button.querySelector('path').setAttribute('d',paused?'M7 4l12 8-12 8Z':'M9 5v14M15 5v14')
-  updatePreview()
 }
 const nameStarts='달빛 별빛 새벽 노을 햇살 봄날 은빛 바람 구름 이슬 밤하늘 여름 겨울 가을 초록 꽃잎'.split(' ')
 const nameEnds='고래 토끼 여우 나비 다람쥐 수달 고양이 소나무 연꽃 파도 민들레 숲 호수 반딧불 조각 편지'.split(' ')
@@ -402,14 +403,6 @@ function setupEditor(){
   $('#compose').oncancel=e=>{if(posting)e.preventDefault()}
   $('#wish').oninput=updatePreview
   $('#reset').onclick=()=>preview?.reset()
-  $('#pause').onclick=()=>{paused=!paused;playState()}
-  $('#glb').onclick=async()=>{
-    if(!preview)return
-    $('#glb').disabled=true
-    try{await preview.save()}
-    catch{ $('#warning').textContent='연등 파일을 저장할 수 없어요.' }
-    finally{$('#glb').disabled=false}
-  }
   $('#compose').onclose=()=>{
     if($('#compose').open)return
     preview?.dispose()
@@ -419,7 +412,7 @@ function setupEditor(){
 function openForm(){
   preview?.dispose();preview=null
   pick();$('#warning').textContent='';$('#compose').showModal()
-  playState()
+  updatePreview()
   try{
     preview=LanternEditor.open($('#single'),settings())
   }catch(error){
@@ -429,7 +422,7 @@ function openForm(){
 }
 function introduce(){
   const intro=$('#intro')
-  const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches
+  const reduced=reducedMotion.matches
   let timer
   function enter(skip){
     clearTimeout(timer)
@@ -499,8 +492,14 @@ function applyChange(data){
   if((row.lights||0)>=(data.lights||0)&&(!data.fulfilled_at||row.fulfilled_at))return
   row.lights=Math.max(row.lights||0,data.lights||0)
   row.fulfilled_at ||= data.fulfilled_at
+  if(row.fulfilled_at&&selected===row.id){
+    for(const sheet of document.querySelectorAll('#scheduleSheet[open],#dateSheet[open]'))sheet.close()
+  }
   updateControls()
   if($('#collection').open)showMine()
+}
+function canSchedule(row){
+  return !!row&&mine.has(row.id)&&row.id!==pendingId&&!row.fulfilled_at
 }
 function renderActions(row){
   const own=mine.has(row.id)
@@ -515,8 +514,9 @@ function renderActions(row){
   $('#lightCount').setAttribute('aria-label',(done?'이뤄진 소원, ':'')+'보탠 빛 '+(row.lights||0)+'개')
   $('#makeStar').hidden=!own||done
   $('#makeStar').disabled=busy
-  $('#schedule').hidden=!own
-  $('#schedule').textContent=own&&readSetting(row.id,'date')?'예약 확인':'날짜 지정'
+  const schedule=$('#schedule')
+  schedule.hidden=!canSchedule(row)
+  if(!schedule.hidden)schedule.textContent=readSetting(row.id,'date')?'예약 확인':'날짜 지정'
   $('#shareWish').hidden=!canShare(row)
   $('#manage').hidden=row.id===pendingId
   $('#manage').textContent=own?'삭제':'신고'
@@ -625,6 +625,7 @@ function setDraftDate(date){
 }
 function setupDates(){
   const sheet=$('#dateSheet'),input=$('#returnDate'),schedule=$('#scheduleSheet')
+  const canEdit=()=>canSchedule(rows.find(row=>row.id===selected))
   if(demo){
     $('#dateHint').textContent='미리보기에서 정한 날짜는 이 탭에서만 유지돼요.'
     $('#exportDate').hidden=true
@@ -651,7 +652,7 @@ function setupDates(){
     if(target===null){
       setDraftDate(input.value)
     }else{
-      if(target!==selected||!mine.has(target)||target===pendingId)return sheet.close()
+      if(target!==selected||!canEdit())return sheet.close()
       if(!writeSetting(target,'date',input.value)){
         $('#saveDateError').textContent='다시 볼 날짜를 저장하지 못했어요.'
         return
@@ -661,10 +662,10 @@ function setupDates(){
     }
     sheet.close()
   }
-  const savedDate=()=>mine.has(selected)&&readSetting(selected,'date')
+  const savedDate=()=>canEdit()&&readSetting(selected,'date')
   $('#schedule').onclick=()=>{
-    if(!mine.has(selected)||selected===pendingId)return
-    const date=savedDate()
+    if(!canEdit())return
+    const date=readSetting(selected,'date')
     if(!date)return openPicker('',selected)
     $('#scheduledDate').textContent=date+'에 다시 만나요.'
     $('#dateError').textContent=''
@@ -672,7 +673,7 @@ function setupDates(){
   }
   $('#changeDate').onclick=()=>{
     schedule.close()
-    if(mine.has(selected))openPicker(savedDate(),selected)
+    if(canEdit())openPicker(readSetting(selected,'date'),selected)
   }
   $('#cancelDate').onclick=()=>{
     if(!savedDate())return

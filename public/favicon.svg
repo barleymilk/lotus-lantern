@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 42 42">
+  <title>소원의 하늘</title>
+  <rect width="42" height="42" rx="10" fill="#15172f"/>
+  <g stroke="#ffdb97" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M21 31Q7 20 21 5Q35 20 21 31Z" fill="#e97d84"/>
+    <path d="M21 31Q4 30 4 12Q11 13 15 18M21 31Q38 30 38 12Q31 13 27 18M4 26Q4 35 21 34Q38 35 38 26" fill="none"/>
+  </g>
+  <circle cx="21" cy="20" r="2.5" fill="#fff6c8"/>
+</svg>

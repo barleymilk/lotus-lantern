@@ -1,0 +1,4 @@
+User-agent: *
+Disallow: /api/
+
+Sitemap: https://lotus-lantern-psi.vercel.app/sitemap.xml

@@ -90,11 +90,9 @@ label{font-size:14px}
 .stage:before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at 50% 41%,var(--petal),transparent 63%);opacity:.26;pointer-events:none}
 #single{position:absolute;inset:0;width:100%;height:100%;cursor:grab;pointer-events:auto;touch-action:none}
 #single:active{cursor:grabbing}
-.tools{position:absolute;top:18px;left:18px;display:flex;flex-direction:column;gap:9px}
-.tools button{background:#0f10264f;border:1px solid #ffe7c32f;width:39px;min-height:39px;padding:0}
-.tools button:hover{background:#ffffff21}
-.tools svg{width:17px;height:17px}
-#pause svg{stroke-width:2.65}
+#reset{position:absolute;top:18px;left:18px;background:#0f10264f;border:1px solid #ffe7c32f;width:39px;min-height:39px;padding:0}
+#reset:hover{background:#ffffff21}
+#reset svg{width:17px;height:17px}
 #moveHint{position:absolute;bottom:16px;left:0;width:100%;text-align:center;font-size:12px;pointer-events:none}
 #form{padding:30px clamp(24px,3vw,38px);align-self:center}
 #label{font-size:26px}
@@ -117,8 +115,7 @@ label{font-size:14px}
   .colors button:after{width:26px;height:26px}
   #nickname,#wish{padding:11px 12px;margin:7px 0 12px}
   #post{height:44px;margin-top:10px}
-  .tools{top:16px;left:14px}
-  .tools button{width:36px;min-height:36px}
+  #reset{top:16px;left:14px;width:36px;min-height:36px}
 }
 @media(max-height:610px) and (orientation:landscape){
   .studio{grid-template-columns:minmax(0,1fr) minmax(310px,46%)}
