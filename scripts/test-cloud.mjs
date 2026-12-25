@@ -1,0 +1,42 @@
+import {PGlite} from '@electric-sql/pglite'
+import {readFileSync} from 'node:fs'
+import assert from 'node:assert/strict'
+const pg=new PGlite()
+const alice='10000000-0000-4000-8000-000000000001', bob='20000000-0000-4000-8000-000000000002'
+const sql=readFileSync(new URL('../supabase/migrations/20261225090000_lanterns.sql',import.meta.url),'utf8')
+const query=async statement=>(await pg.query(statement)).rows
+const login=async id=>pg.exec("reset role; set role authenticated; set request.jwt.claim.sub = '"+id+"';")
+const light=(color=1,wish='비공개',share=false,token='a')=>query("select public.light_lantern("+color+",'"+wish+"',"+share+",repeat('"+token+"',32)) as result")
+try{
+  await pg.exec(`
+    create role anon; create role authenticated;
+    create schema auth; create table auth.users(id uuid primary key);
+    insert into auth.users values ('${alice}'), ('${bob}');
+    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+    grant usage on schema auth to anon, authenticated;
+    create publication supabase_realtime;
+  `)
+  await pg.exec(sql)
+  await pg.exec('set role anon')
+  await assert.rejects(light(),{code:'42501'})
+  await assert.rejects(query('select * from public.my_lanterns()'),{code:'42501'})
+  await login(alice)
+  await assert.rejects(query("insert into public.lanterns(color) values(1)"),{code:'42501'})
+  await assert.rejects(light(6),{code:'22023'})
+  await assert.rejects(light(0,'너'.repeat(19)),{code:'22023'})
+  await assert.rejects(light(0,'x\u202ey'),{code:'22023'})
+  assert.deepEqual((await light())[0].result,{color:1,id:1,wish:null,replay:false})
+  assert.equal((await light())[0].result.replay,true)
+  await assert.rejects(light(2),{code:'PT409'})
+  await assert.rejects(light(2,'a',true,'b'),{code:'PT429'})
+  assert.deepEqual(await query('select * from public.my_lanterns()'),[{id:1,private_wish:'비공개'}])
+  await login(bob)
+  assert.deepEqual(await query('select * from public.my_lanterns()'),[])
+  await assert.rejects(query('select owner_id from lotus_private.owners'),{code:'42501'})
+  assert.equal((await light(4,'함께',true))[0].result.id,2)
+  assert.deepEqual(await query('select * from public.my_lanterns()'),[{id:2,private_wish:null}])
+  await pg.exec('reset role; set role anon')
+  assert.deepEqual(await query('select id,color,wish from public.lanterns order by id'),[{id:1,color:1,wish:null},{id:2,color:4,wish:'함께'}])
+  assert.deepEqual(await query("select tablename from pg_publication_tables where pubname='supabase_realtime'"),[{tablename:'lanterns'}])
+  console.log('PASS PostgreSQL migration, anonymous read, owner-only notes, rate limit, retries, public event table')
+}finally{await pg.close()}

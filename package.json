@@ -12,17 +12,22 @@
     "test:garden": "node scripts/test-garden.mjs",
     "build:editor": "sh scripts/build-editor.sh",
     "preview": "npm run build:editor && node scripts/preview.mjs",
-    "prebuild": "npm run build:editor"
+    "prebuild": "npm run build:editor && npm run build:cloud",
+    "build:cloud": "esbuild lib/cloud-client.mjs --bundle --format=esm --minify --target=es2020 --outfile=public/garden/cloud.js",
+    "predev": "npm run build:cloud",
+    "test:cloud": "node scripts/test-cloud.mjs && node scripts/test-cloud-api.mjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.121.0",
     "next": "16.2.9",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "three": "0.158.0"
   },
   "devDependencies": {
-    "sharp": "0.34.5",
-    "esbuild": "0.28.1"
+    "@electric-sql/pglite": "^0.6.4",
+    "esbuild": "0.28.1",
+    "sharp": "0.34.5"
   },
   "type": "module",
   "engines": {

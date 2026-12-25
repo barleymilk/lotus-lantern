@@ -1,0 +1,7 @@
+project_id = "lotus-lantern"
+
+[auth]
+enable_anonymous_sign_ins = true
+
+[db.seed]
+enabled = false
